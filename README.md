@@ -90,7 +90,7 @@ Solucionar-BackEnd/
 ### 1. Clonar el repositorio
 
 ```bash
-git clone https://github.com/FacundoKinderknecht/Solucionar-BackEnd.git
+git clone https://github.com/fran2708/Solucionar-BackEnd.git
 cd Solucionar-BackEnd
 ```
 
@@ -242,7 +242,7 @@ La documentación interactiva en `http://localhost:8000/docs`
 ## 🔗 Repositorio Frontend
 
 El frontend de esta aplicación se encuentra en:
-[Solucionar-FrontEnd](https://github.com/FacundoKinderknecht/Solucionar-FrontEnd)
+[Solucionar-FrontEnd](https://github.com/fran2708/Solucionar-FrontEnd)
 
 ---
 
