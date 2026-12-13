@@ -2,8 +2,8 @@
 
 > Plataforma marketplace de servicios end-to-end | Trabajo Final de Ingeniería (TFI)
 
-![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.111+-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.119-009688?style=for-the-badge&logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
 ![SQLModel](https://img.shields.io/badge/SQLModel-latest-009688?style=for-the-badge)
 ![Alembic](https://img.shields.io/badge/Alembic-migrations-red?style=for-the-badge)
@@ -15,7 +15,7 @@
 
 **Solucion.ar** es una plataforma marketplace que conecta clientes con proveedores de servicios. Este repositorio contiene el backend completo desarrollado con **FastAPI** como proyecto final de la carrera de Ingeniería en Sistemas de Información (UAI, 2025).
 
-El sistema cubre el ciclo completo: registro y autenticación de usuarios y proveedores, publicación de servicios, gestión de reservas, sistema de reseñas y flujo de pagos con simulación de webhooks.
+El sistema cubre el ciclo completo: registro y autenticación de usuarios y proveedores, publicación de servicios (con categorías, imágenes y horarios), gestión de reservas, sistema de reseñas, flujo de pagos con simulación de webhooks y un modelo de seguridad basado en grupos y acciones con administración de usuarios.
 
 ---
 
@@ -26,27 +26,36 @@ El backend está organizado con una **arquitectura modular por dominio**, separa
 ```
 Solucionar-BackEnd/
 │
-├── main.py               # Entry point, configuración de la app y CORS
-├── database.py           # Conexión a PostgreSQL con SQLModel/SQLAlchemy
+├── main.py               # Entry point, configuración de la app, CORS y registro de routers
+├── database.py           # Conexión a PostgreSQL con SQLModel/SQLAlchemy (lee DATABASE_URL de .env)
 │
 ├── core/                 # Lógica central y utilidades
-│   ├── security.py       # JWT, hashing de contraseñas (passlib)
-│   ├── dependencies.py   # Dependencias reutilizables (get_current_user, etc.)
-│   └── config.py         # Variables de entorno con Pydantic Settings
+│   ├── config.py         # Settings: JWT y CORS desde variables de entorno
+│   ├── jwt.py            # Emisión y validación de JWT
+│   ├── security.py       # Hashing de contraseñas (passlib + bcrypt)
+│   ├── permissions.py    # Autorización por grupo/acción (require_action)
+│   ├── payment_gateways.py # Adapters de pago simulados (MercadoPago, tarjeta, transferencia)
+│   └── enums.py          # Enums compartidos (roles, condición fiscal, áreas, documentos)
 │
 ├── routers/              # Endpoints organizados por dominio
-│   ├── auth.py           # Registro, login, perfil
-│   ├── services.py       # CRUD de servicios/publicaciones
-│   ├── bookings.py       # Reservas y gestión de estados
+│   ├── auth.py           # Registro, login, perfil, refresh de token
+│   ├── users.py          # Perfil e historial del usuario, listado de usuarios (admin)
+│   ├── providers.py      # Alta/edición de proveedor, dashboard y estado de onboarding
+│   ├── services.py       # Servicios, categorías, imágenes y horarios
+│   ├── reservations.py   # Reservas y gestión de estados
 │   ├── reviews.py        # Reseñas de servicios
-│   └── payments.py       # Flujo de pago con adapter pattern
+│   ├── payments.py       # Flujo de pago con adapter pattern
+│   └── groups.py         # Grupos, acciones y bloqueo de usuarios (admin)
 │
 ├── schema/               # Modelos SQLModel (DB) y Pydantic (request/response)
-│   ├── user.py
-│   ├── service.py
-│   ├── booking.py
-│   ├── review.py
-│   └── payment.py
+│   ├── auth.py
+│   ├── users.py
+│   ├── providers.py
+│   ├── services.py
+│   ├── reservations.py
+│   ├── reviews.py
+│   ├── payments.py
+│   └── groups.py
 │
 └── alembic/              # Migraciones de base de datos
     └── versions/
@@ -63,7 +72,8 @@ Solucionar-BackEnd/
 | Base de datos | PostgreSQL |
 | Migraciones | Alembic |
 | Validación | Pydantic v2 |
-| Autenticación | JWT + OAuth2 (python-jose + passlib) |
+| Autenticación | JWT + OAuth2 (python-jose + passlib/bcrypt) |
+| Autorización | Grupos y acciones (`core/permissions.py`) |
 | Servidor ASGI | Uvicorn |
 | Documentación | Swagger/OpenAPI (integrado) |
 
@@ -73,14 +83,14 @@ Solucionar-BackEnd/
 
 ### Prerrequisitos
 
-- Python 3.11+
+- Python 3.10+
 - PostgreSQL corriendo localmente o en la nube
 - Git
 
 ### 1. Clonar el repositorio
 
 ```bash
-git clone https://github.com/FacundoKinderknecht/Solucionar-BackEnd.git
+git clone https://github.com/fran2708/Solucionar-BackEnd.git
 cd Solucionar-BackEnd
 ```
 
@@ -103,7 +113,13 @@ DATABASE_URL=postgresql+psycopg2://USER:PASSWORD@HOST:PORT/DBNAME
 SECRET_KEY=tu-clave-secreta-muy-segura
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=60
+
+# Opcionales (por defecto se permiten localhost/127.0.0.1)
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+CORS_ORIGIN_REGEX=https?://(localhost|127\.0\.0\.1)(:\d+)?
 ```
+
+`DATABASE_URL` es obligatoria: la app no arranca sin ella.
 
 ### 4. Ejecutar migraciones
 
@@ -131,60 +147,106 @@ La documentación interactiva en `http://localhost:8000/docs`
 | `POST` | `/auth/register` | Registro de nuevo usuario/proveedor | ❌ |
 | `POST` | `/auth/login` | Login con OAuth2 Form → devuelve JWT | ❌ |
 | `GET` | `/auth/me` | Datos del usuario autenticado | ✅ |
+| `POST` | `/auth/refresh` | Emitir un nuevo access token | ✅ |
+
+### 👤 Usuarios (`/users`)
+
+| Método | Endpoint | Descripción | Auth |
+|---|---|---|---|
+| `GET` | `/users/me/profile` | Perfil del usuario autenticado | ✅ |
+| `PUT` | `/users/me/profile` | Editar perfil | ✅ |
+| `GET` | `/users/me/history` | Historial del usuario | ✅ |
+| `GET` | `/users` | Listado de usuarios | 🛡️ admin |
+
+### 🧰 Proveedores (`/providers`)
+
+| Método | Endpoint | Descripción | Auth |
+|---|---|---|---|
+| `GET` | `/providers/me` | Perfil de proveedor del usuario | ✅ |
+| `PUT` | `/providers/me` | Crear o actualizar perfil de proveedor (valida CUIT) | ✅ |
+| `GET` | `/providers/me/dashboard` | Dashboard del proveedor | ✅ |
+| `GET` | `/providers/me/status` | Estado de onboarding del proveedor | ✅ |
 
 ### 📦 Servicios (`/services`)
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `GET` | `/services` | Listado de servicios disponibles | ❌ |
+| `GET` | `/services` | Listado de servicios (filtros `q`, `category_id`) | ❌ |
 | `GET` | `/services/{id}` | Detalle de un servicio | ❌ |
+| `GET` | `/services/mios` | Servicios del proveedor autenticado | ✅ |
 | `POST` | `/services` | Crear publicación (proveedor) | ✅ |
 | `PUT` | `/services/{id}` | Editar publicación | ✅ |
-| `DELETE` | `/services/{id}` | Eliminar publicación | ✅ |
+| `DELETE` | `/services/{id}` | Desactivar publicación | ✅ |
+| `GET` / `POST` | `/services/{id}/imagenes` | Listar / reemplazar imágenes | ❌ / ✅ |
+| `GET` / `POST` | `/services/{id}/horarios` | Listar / reemplazar horarios | ❌ / ✅ |
+| `GET` | `/services/categorias` | Listado de categorías | ❌ |
+| `GET` | `/services/categorias/{id}` | Detalle de una categoría | ❌ |
+| `POST` | `/services/categorias` | Crear categoría (acción `categorias:crear`) | ✅ |
+| `DELETE` | `/services/categorias/{id}` | Eliminar categoría (acción `categorias:eliminar`) | ✅ |
 
-### 📅 Reservas (`/bookings`)
+### 📅 Reservas (`/reservations`)
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/bookings` | Crear reserva (cliente) | ✅ |
-| `GET` | `/bookings/my` | Reservas del usuario autenticado | ✅ |
-| `PATCH` | `/bookings/{id}/status` | Cambiar estado (pendiente/confirmada/cancelada) | ✅ |
+| `POST` | `/reservations` | Crear reserva (cliente) | ✅ |
+| `GET` | `/reservations/my-reservations` | Reservas del usuario autenticado | ✅ |
+| `GET` | `/reservations/provider-reservations` | Reservas recibidas por el proveedor | ✅ |
+| `PATCH` | `/reservations/{id}/status` | Cambiar estado (`pending`, `confirmed`, `cancelled_by_client`, `cancelled_by_provider`, `completed`) | ✅ |
 
 ### ⭐ Reseñas (`/reviews`)
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/reviews` | Crear reseña de un servicio | ✅ |
-| `GET` | `/reviews/{service_id}` | Reseñas de un servicio | ❌ |
+| `POST` | `/reviews` | Crear reseña de una reserva | ✅ |
+| `GET` | `/reviews/service/{service_id}` | Reseñas de un servicio | ❌ |
+| `GET` | `/reviews/my` | Reseñas del usuario autenticado | ✅ |
+| `GET` | `/reviews/summary?service_ids=...` | Resumen de calificaciones por servicio | ❌ |
 
 ### 💳 Pagos (`/payments`)
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/payments/initiate` | Iniciar pago (adapter pattern) | ✅ |
-| `POST` | `/payments/webhook` | Recibir callback del gateway | ❌ |
-| `GET` | `/payments/{booking_id}` | Estado del pago de una reserva | ✅ |
+| `POST` | `/payments` | Crear pago para una reserva | ✅ |
+| `POST` | `/payments/{id}/initiate` | Iniciar pago en el gateway (adapter pattern) | ✅ |
+| `POST` | `/payments/gateway-callback` | Recibir callback del gateway (webhook) | ❌ |
+| `POST` | `/payments/{id}/complete` | Marcar pago como completado (simula el callback) | ✅ |
+| `GET` | `/payments/my-payments` | Pagos del usuario autenticado | ✅ |
+| `GET` | `/payments/{id}` | Detalle de un pago | ✅ |
+
+### 🛡️ Grupos y permisos (`/groups`) — solo admin
+
+| Método | Endpoint | Descripción | Auth |
+|---|---|---|---|
+| `GET` / `POST` | `/groups` | Listar / crear grupos | 🛡️ admin |
+| `GET` / `POST` | `/groups/actions` | Listar / crear acciones | 🛡️ admin |
+| `POST` / `DELETE` | `/groups/{group_id}/acciones/{action_id}` | Asignar / revocar acción a un grupo | 🛡️ admin |
+| `POST` / `DELETE` | `/groups/users/{user_id}/grupos/{group_id}` | Agregar / quitar usuario de un grupo | 🛡️ admin |
+| `POST` | `/groups/users/{user_id}/bloquear` | Bloquear usuario | 🛡️ admin |
+| `POST` | `/groups/users/{user_id}/desbloquear` | Desbloquear usuario | 🛡️ admin |
+
+🛡️ admin = requiere la acción `usuarios:administrar_permisos`.
 
 ---
 
 ## 🔑 Características destacadas
 
-- **Patrón Adapter para pagos**: arquitectura extensible que normaliza distintos gateways de pago con una interfaz común, con simulación de webhooks y callbacks
-- **JWT/OAuth2**: autenticación stateless con tokens de acceso, roles diferenciados entre cliente y proveedor
+- **Patrón Adapter para pagos**: interfaz común (`PaymentGatewayAdapter`) con adapters simulados de MercadoPago, tarjeta y transferencia, más simulación de webhooks y callbacks
+- **JWT/OAuth2**: autenticación stateless con tokens de acceso y endpoint de refresh
+- **Seguridad por grupos y acciones**: cada usuario pertenece a grupos (`USER`, `PROVIDER`, `ADMIN`, creados por la migración `g1_add_security_model`) que otorgan acciones `modulo:nombre`; los endpoints las exigen con `require_action`. Los usuarios pueden ser bloqueados
 - **Migraciones Alembic**: control de versiones del esquema de base de datos
 - **Documentación automática**: Swagger UI disponible en `/docs`, ReDoc en `/redoc`
-- **CORS configurado**: preparado para consumo desde el frontend en cualquier origen durante desarrollo
+- **CORS configurado**: por defecto permite `localhost` / `127.0.0.1` (configurable con `CORS_ORIGINS` y `CORS_ORIGIN_REGEX`)
 
 ---
 
 ## 🔗 Repositorio Frontend
 
 El frontend de esta aplicación se encuentra en:
-[Solucionar-FrontEnd](https://github.com/FacundoKinderknecht/Solucionar-FrontEnd)
+[Solucionar-FrontEnd](https://github.com/fran2708/Solucionar-FrontEnd)
 
 ---
 
 ## 👤 Autor
 
-**Facundo Kinderknecht**
-[LinkedIn](https://linkedin.com/in/facundo-kinderknecht) · [GitHub](https://github.com/FacundoKinderknecht)
+**Franco Paladini**
+[GitHub](https://github.com/fran2708)
