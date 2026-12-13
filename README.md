@@ -188,10 +188,12 @@ La documentación interactiva en `http://localhost:8000/docs`
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/reservations` | Crear reserva (cliente) | ✅ |
+| `POST` | `/reservations` | Deshabilitado: responde 400. Las reservas se crean al completar el pago (ver Pagos) | ✅ |
 | `GET` | `/reservations/my-reservations` | Reservas del usuario autenticado | ✅ |
 | `GET` | `/reservations/provider-reservations` | Reservas recibidas por el proveedor | ✅ |
-| `PATCH` | `/reservations/{id}/status` | Cambiar estado (`pending`, `confirmed`, `cancelled_by_client`, `cancelled_by_provider`, `completed`) | ✅ |
+| `PATCH` | `/reservations/{id}/status` | El cliente cancela (`cancelled_by_client`); el proveedor cancela (`cancelled_by_provider`) o completa (`completed`) | ✅ |
+
+Una reserva nace en `pending` cuando se completa su pago. No hay paso de confirmación: el proveedor la completa o la cancela, y los estados `completed` y cancelada son finales (no admiten más cambios).
 
 ### ⭐ Reseñas (`/reviews`)
 
@@ -206,10 +208,10 @@ La documentación interactiva en `http://localhost:8000/docs`
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/payments` | Crear pago para una reserva | ✅ |
+| `POST` | `/payments` | Crear pago con los datos de la reserva (servicio, fecha y notas); la reserva todavía no existe | ✅ |
 | `POST` | `/payments/{id}/initiate` | Iniciar pago en el gateway (adapter pattern) | ✅ |
 | `POST` | `/payments/gateway-callback` | Recibir callback del gateway (webhook) | ❌ |
-| `POST` | `/payments/{id}/complete` | Marcar pago como completado (simula el callback) | ✅ |
+| `POST` | `/payments/{id}/complete` | Marcar pago como completado (simula el callback) y crear la reserva en `pending` | ✅ |
 | `GET` | `/payments/my-payments` | Pagos del usuario autenticado | ✅ |
 | `GET` | `/payments/{id}` | Detalle de un pago | ✅ |
 
