@@ -2,9 +2,11 @@ from __future__ import annotations
 from typing import Annotated, List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
+from sqlalchemy.orm import selectinload
 
 from routers.auth import get_current_user, SessionDep
 from core.permissions import require_action
+from schema.groups import Group
 from schema.users import User
 from schema.auth import UserProfilePublic, UserProfileUpdate, UserAdminPublic
 
@@ -15,7 +17,9 @@ AdminUser = Annotated[User, Depends(require_action("usuarios:administrar_permiso
 
 @router.get("/", response_model=List[UserAdminPublic])
 def list_users(session: SessionDep, current: AdminUser):
-    return session.exec(select(User)).all()
+    # Load groups and their actions in 3 queries total instead of one query per user.
+    stmt = select(User).options(selectinload(User.groups).selectinload(Group.actions))
+    return session.exec(stmt).all()
 
 
 @router.get("/me/profile", response_model=UserProfilePublic)
