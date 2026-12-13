@@ -248,5 +248,5 @@ El frontend de esta aplicación se encuentra en:
 
 ## 👤 Autor
 
-**Facundo Kinderknecht**
-[LinkedIn](https://linkedin.com/in/facundo-kinderknecht) · [GitHub](https://github.com/FacundoKinderknecht)
+**fran2708**
+[GitHub](https://github.com/fran2708)
