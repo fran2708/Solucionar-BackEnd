@@ -248,5 +248,5 @@ El frontend de esta aplicación se encuentra en:
 
 ## 👤 Autor
 
-**fran2708**
+**Franco Paladini**
 [GitHub](https://github.com/fran2708)
