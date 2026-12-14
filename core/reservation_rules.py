@@ -1,0 +1,38 @@
+# ------------------------------------------------------------
+# Regla de negocio: quién puede mover una reserva a qué estado.
+# Función pura (sin base de datos) para poder probarla de forma aislada.
+# ------------------------------------------------------------
+from __future__ import annotations
+from fastapi import HTTPException, status
+
+from schema.reservations import ReservationStatus
+
+FINAL_STATUSES = {
+    ReservationStatus.CANCELLED_BY_CLIENT,
+    ReservationStatus.CANCELLED_BY_PROVIDER,
+    ReservationStatus.COMPLETED,
+}
+
+
+def check_status_change(
+    current: ReservationStatus,
+    new: ReservationStatus,
+    *,
+    is_reservation_client: bool,
+    has_provider_action: bool,
+    owns_service: bool,
+) -> None:
+    """Lanza HTTPException si el cambio no está permitido; si no, no hace nada."""
+    if current in FINAL_STATUSES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "La reserva ya fue finalizada y no admite cambios.")
+
+    if new == ReservationStatus.CANCELLED_BY_CLIENT:
+        if not is_reservation_client:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el cliente puede cancelar esta reserva.")
+    elif new in (ReservationStatus.CANCELLED_BY_PROVIDER, ReservationStatus.COMPLETED):
+        if not has_provider_action:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el proveedor puede realizar esta acción.")
+        if not owns_service:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "No tienes permisos sobre esta reserva.")
+    else:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Estado solicitado no soportado.")

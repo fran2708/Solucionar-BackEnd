@@ -136,6 +136,19 @@ uvicorn main:app --reload
 La API estará disponible en `http://localhost:8000`
 La documentación interactiva en `http://localhost:8000/docs`
 
+### Pruebas de unidad
+
+Las reglas de negocio puras se prueban con `pytest`, sin base de datos:
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests -q
+```
+
+- `tests/test_reservation_rules.py`: regla de cambio de estado de una reserva (`core/reservation_rules.py`). Caja blanca: un caso por cada camino básico (complejidad ciclomática 7). Caja negra: tabla completa de transiciones y combinaciones de actor.
+
+Las pruebas de punta a punta están en el repositorio Frontend (`e2e/`).
+
 ---
 
 ## Endpoints principales

@@ -16,6 +16,7 @@ from schema.services import Service
 from schema.users import User
 from core.audit import log_event
 from core.notifications import notify
+from core.reservation_rules import check_status_change
 from core.permissions import user_has_action
 from routers.auth import get_current_user
 
@@ -107,13 +108,6 @@ def get_provider_reservations(session: SessionDep, current_user: CurrentUser):
     return _hydrate_reviews(reservations, session)
 
 
-FINAL_STATUSES = {
-    ReservationStatus.CANCELLED_BY_CLIENT,
-    ReservationStatus.CANCELLED_BY_PROVIDER,
-    ReservationStatus.COMPLETED,
-}
-
-
 def _hydrate_reviews(reservations: List[Reservation], session: Session) -> List[ReservationPublic]:
     if not reservations:
         return []
@@ -146,37 +140,19 @@ def update_reservation_status(
             detail="Reserva no encontrada",
         )
 
-    if reservation.status in FINAL_STATUSES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="La reserva ya fue finalizada y no admite cambios.",
-        )
-
     new_status = payload.status
-
-    if new_status == ReservationStatus.CANCELLED_BY_CLIENT:
-        if reservation.client_id != current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo el cliente puede cancelar esta reserva.",
-            )
-    elif new_status in (ReservationStatus.CANCELLED_BY_PROVIDER, ReservationStatus.COMPLETED):
-        if not user_has_action(current_user, "reservations:gestionar_como_proveedor"):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo el proveedor puede realizar esta acción.",
-            )
+    has_provider_action = user_has_action(current_user, "reservations:gestionar_como_proveedor")
+    owns_service = False
+    if has_provider_action and new_status in (ReservationStatus.CANCELLED_BY_PROVIDER, ReservationStatus.COMPLETED):
         service = session.get(Service, reservation.service_id)
-        if not service or service.provider_id != current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="No tienes permisos sobre esta reserva.",
-            )
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Estado solicitado no soportado.",
-        )
+        owns_service = bool(service and service.provider_id == current_user.id)
+    check_status_change(
+        reservation.status,
+        new_status,
+        is_reservation_client=reservation.client_id == current_user.id,
+        has_provider_action=has_provider_action,
+        owns_service=owns_service,
+    )
 
     old_status = reservation.status
     reservation.status = new_status
