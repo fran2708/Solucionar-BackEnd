@@ -22,6 +22,7 @@ from routers.groups import router as groups_router
 from routers.audit import router as audit_router
 from routers.reports import router as reports_router
 from routers.notifications import router as notifications_router
+from routers.favorites import router as favorites_router
 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -53,6 +54,7 @@ app.include_router(groups_router)
 app.include_router(audit_router)
 app.include_router(reports_router)
 app.include_router(notifications_router)
+app.include_router(favorites_router)
 
 # Healthcheck / demo
 @app.get("/")

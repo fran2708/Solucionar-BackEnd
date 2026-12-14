@@ -12,6 +12,7 @@ from schema.services import Service
 from schema.reservations import Reservation, ReservationStatus
 from schema.reviews import ReservationReview
 from schema.payments import Payment, PaymentStatus
+from schema.favorites import Favorite
 from schema.groups import Group
 from core.enums import Role, CATEGORY_CHOICES, SERVICE_AREA_CHOICES
 
@@ -78,6 +79,16 @@ def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)],
     rating_average = float(rating_row[0]) if rating_row[0] is not None else 0.0
     rating_count = int(rating_row[1]) if rating_row[1] is not None else 0
 
+    # Favoritos: usuarios que guardaron alguno de sus servicios activos.
+    favorites_count = int(
+        session.exec(
+            select(func.count())
+            .select_from(Favorite)
+            .join(Service, Favorite.service_id == Service.id)
+            .where(Service.provider_id == current_user.id, Service.active == True)  # noqa: E712
+        ).one() or 0
+    )
+
     # Ingresos: monto neto (sin comisión) de los pagos cobrados de sus servicios,
     # sin contar las reservas canceladas.
     revenue_total = float(
@@ -100,7 +111,7 @@ def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)],
             "services_published": services_published,
             "reservations_total": reservations_total,
             "reservations_completed": reservations_completed,
-            "favorites_count": 0,
+            "favorites_count": favorites_count,
         },
         "ratings": {
             "average": round(rating_average, 2),

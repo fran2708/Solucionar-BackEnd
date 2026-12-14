@@ -45,6 +45,7 @@ Solucionar-BackEnd/
 │   ├── reservations.py   # Reservas y gestión de estados
 │   ├── reviews.py        # Reseñas de servicios
 │   ├── payments.py       # Flujo de pago con adapter pattern
+│   ├── favorites.py      # Servicios favoritos del usuario
 │   └── groups.py         # Grupos, acciones y bloqueo de usuarios (admin)
 │
 ├── schema/               # Modelos SQLModel (DB) y Pydantic (request/response)
@@ -55,6 +56,7 @@ Solucionar-BackEnd/
 │   ├── reservations.py
 │   ├── reviews.py
 │   ├── payments.py
+│   ├── favorites.py
 │   └── groups.py
 │
 └── alembic/              # Migraciones de base de datos
@@ -249,6 +251,19 @@ Una reserva nace en `pending` cuando se completa su pago. No hay paso de confirm
 | `POST` | `/groups/users/{user_id}/desbloquear` | Desbloquear usuario | Admin |
 
 Admin = requiere la acción `usuarios:administrar_permisos`.
+
+### Favoritos (`/favorites`)
+
+Requieren la acción `favoritos:gestionar`, que la migración `m1_add_favorites` otorga a `USER`, `PROVIDER` y `ADMIN`.
+
+| Método | Endpoint | Descripción | Auth |
+|---|---|---|---|
+| `GET` | `/favorites/` | Servicios favoritos del usuario (solo activos, más recientes primero) | Sí |
+| `GET` | `/favorites/ids` | Solo los ids de sus favoritos (para marcar los corazones sin una consulta por servicio) | Sí |
+| `PUT` | `/favorites/{service_id}` | Marcar como favorito; repetirlo no da error. `400` si es un servicio propio o está desactivado, `404` si no existe | Sí |
+| `DELETE` | `/favorites/{service_id}` | Quitar de favoritos; si no estaba marcado no hace nada | Sí |
+
+El proveedor ve solo la cantidad de favoritos de sus servicios activos (`totals.favorites_count` en `GET /providers/me/dashboard`), nunca quién los marcó. Los favoritos no se auditan: son de alta frecuencia, reversibles y sin valores que comparar.
 
 ### Notificaciones (`/notifications`)
 
