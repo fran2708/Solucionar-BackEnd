@@ -183,7 +183,7 @@ Si la base de datos no responde, `/auth/login` devuelve `503`.
 |---|---|---|---|
 | `GET` | `/providers/me` | Perfil de proveedor del usuario | Sí |
 | `PUT` | `/providers/me` | Crear o actualizar perfil de proveedor (valida CUIT) | Sí |
-| `GET` | `/providers/me/dashboard` | Dashboard del proveedor | Sí |
+| `GET` | `/providers/me/dashboard` | Dashboard del proveedor: servicios, reservas, calificación e ingresos netos (pagos cobrados menos comisión, sin reservas canceladas) | Sí |
 | `GET` | `/providers/me/status` | Estado de onboarding del proveedor | Sí |
 
 ### Servicios (`/services`)
