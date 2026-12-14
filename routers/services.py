@@ -5,7 +5,8 @@ from fastapi import APIRouter, HTTPException, status, Depends, Query
 from sqlmodel import select, Session
 
 from core.enums import TipoArea
-from core.audit import log_event, snapshot, changes, SERVICE_FIELDS
+from core.audit import log_event, snapshot, changes, SERVICE_FIELDS, CATEGORY_FIELDS
+from core.category_rules import would_create_cycle
 from core.permissions import user_has_action
 from routers.auth import get_current_user
 from schema.users import User
@@ -39,8 +40,45 @@ def create_category(payload: Category, session: SessionDep, current: CurrentUser
     session.add(payload)
     session.commit()
     session.refresh(payload)
-    log_event(session, "categorias.crear", user=current, detail=payload.slug)
+    log_event(session, "categorias.crear", user=current, detail=payload.slug, entity="categoria", entity_id=payload.id,
+              new=snapshot(payload, CATEGORY_FIELDS))
+    session.refresh(payload)  # log_event hace commit y expira el objeto
     return payload
+
+
+class CategoryUpdate(SQLModel):
+    name: str
+    slug: str
+    parent_id: Optional[int] = None
+
+
+@router.put("/categorias/{cat_id}", response_model=Category)
+def update_category(cat_id: int, payload: CategoryUpdate, session: SessionDep, current: CurrentUser):
+    if not user_has_action(current, "categorias:editar"):
+        raise HTTPException(status_code=403, detail="Solo ADMIN")
+    cat = session.get(Category, cat_id)
+    if not cat:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    name, slug = payload.name.strip(), payload.slug.strip()
+    if not name or not slug:
+        raise HTTPException(status_code=400, detail="El nombre y el slug son obligatorios")
+    if payload.parent_id is not None and not session.get(Category, payload.parent_id):
+        raise HTTPException(status_code=400, detail="La categoría padre no existe")
+    parents = dict(session.exec(select(Category.id, Category.parent_id)).all())
+    if would_create_cycle(cat_id, payload.parent_id, parents):
+        raise HTTPException(status_code=400, detail="Una categoría no puede ser su propio padre ni quedar dentro de una de sus subcategorías")
+    if session.exec(select(Category.id).where(Category.slug == slug, Category.id != cat_id)).first():
+        raise HTTPException(status_code=400, detail="Slug ya existe")
+    before = snapshot(cat, CATEGORY_FIELDS)
+    cat.name, cat.slug, cat.parent_id = name, slug, payload.parent_id
+    old, new = changes(before, snapshot(cat, CATEGORY_FIELDS))
+    if not new:
+        return cat  # sin cambios: no se guarda ni se audita
+    session.add(cat)
+    session.commit()
+    log_event(session, "categorias.editar", user=current, detail=slug, entity="categoria", entity_id=cat_id, old=old, new=new)
+    session.refresh(cat)  # log_event hace commit y expira el objeto
+    return cat
 
 @router.get("/categorias", response_model=List[Category])
 def list_categories(session: SessionDep):
@@ -65,9 +103,10 @@ def delete_category(cat_id: int, session: SessionDep, current: CurrentUser):
     if session.exec(select(Category.id).where(Category.parent_id == cat_id).limit(1)).first():
         raise HTTPException(status_code=400, detail="La categoría tiene subcategorías y no se puede eliminar")
     slug = cat.slug
+    old = snapshot(cat, CATEGORY_FIELDS)
     session.delete(cat)
     session.commit()
-    log_event(session, "categorias.eliminar", user=current, detail=slug)
+    log_event(session, "categorias.eliminar", user=current, detail=slug, entity="categoria", entity_id=cat_id, old=old)
     return {"status": "ok"}
 
 # ----------------------- Servicios -----------------------

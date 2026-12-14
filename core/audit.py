@@ -40,6 +40,7 @@ SERVICE_FIELDS = ("title", "description", "price", "currency", "duration_min", "
                   "price_to_agree", "category_id", "radius_km", "availability_start_date", "availability_end_date", "active")
 USER_FIELDS = ("full_name", "email", "phone", "province", "city", "tipo_documento", "nro_documento", "fecha_nacimiento")
 RESERVATION_FIELDS = ("service_id", "client_id", "reservation_datetime", "status", "notes")
+CATEGORY_FIELDS = ("name", "slug", "parent_id")
 
 
 def _plain(v: Any) -> Any:
