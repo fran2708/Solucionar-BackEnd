@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, status, Depends, Query
 from sqlmodel import select, Session
 
 from core.enums import TipoArea
-from core.audit import log_event
+from core.audit import log_event, snapshot, changes, SERVICE_FIELDS
 from core.permissions import user_has_action
 from routers.auth import get_current_user
 from schema.users import User
@@ -131,6 +131,9 @@ def create_service(payload: ServiceCreatePayload, session: SessionDep, current: 
     session.add(svc)
     session.commit()
     session.refresh(svc)
+    log_event(session, "servicios.crear", user=current, detail=svc.title, entity="servicio", entity_id=svc.id,
+              new=snapshot(svc, SERVICE_FIELDS))
+    session.refresh(svc)  # log_event hace commit y expira el objeto
     return svc
 
 @router.get("/", response_model=List[Service])
@@ -199,12 +202,17 @@ def update_service(service_id: int, payload: ServiceUpdatePayload, session: Sess
         raise HTTPException(status_code=400, detail="La fecha de inicio de disponibilidad no puede ser posterior a la de fin.")
 
     # update fields
+    before = snapshot(svc, SERVICE_FIELDS)
     update_data = payload.model_dump(exclude_unset=True)
     for field, val in update_data.items():
         setattr(svc, field, val)
     session.add(svc)
     session.commit()
     session.refresh(svc)
+    old, new = changes(before, snapshot(svc, SERVICE_FIELDS))
+    if new:
+        log_event(session, "servicios.modificar", user=current, detail=svc.title, entity="servicio", entity_id=svc.id, old=old, new=new)
+        session.refresh(svc)
     return svc
 
 @router.delete("/{service_id}")
@@ -217,6 +225,8 @@ def deactivate_service(service_id: int, session: SessionDep, current: CurrentUse
     svc.active = False
     session.add(svc)
     session.commit()
+    log_event(session, "servicios.desactivar", user=current, detail=svc.title, entity="servicio", entity_id=svc.id,
+              old={"active": True}, new={"active": False})
     return {"status": "ok"}
 
 # ----------------------- Imágenes -----------------------

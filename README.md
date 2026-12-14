@@ -249,10 +249,12 @@ Se generan dentro de la plataforma (sin correo) cuando: se crea una reserva (avi
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `GET` | `/audit/?action=&user_email=&limit=` | Eventos registrados (más recientes primero, máximo 500) | Admin |
+| `GET` | `/audit/?action=&user_email=&entity=&entity_id=&limit=` | Eventos registrados (más recientes primero, máximo 500); con `entity` (`servicio` o `reserva`) y `entity_id` devuelve el historial de ese elemento | Admin |
 | `GET` | `/reports/summary` | Totales, reservas por estado y por mes, comisiones y servicios más reservados | Admin |
 
 La tabla `audit_log` registra inicio y cierre de sesión, intentos fallidos, registro, cambio de contraseña, cambios de estado de reservas y operaciones de administración de grupos y usuarios (acciones con formato `modulo.evento`, por ejemplo `auth.login`).
+
+La trazabilidad completa se aplica a dos elementos críticos, el **servicio** y la **reserva**. Cada evento guarda `entity`, `entity_id`, `old_value` y `new_value` (JSON): el alta guarda el estado inicial, las modificaciones guardan solo los campos que cambiaron con su valor anterior y el nuevo (por ejemplo el precio), y la baja o el cambio de estado guardan el valor anterior y el nuevo. Acciones: `servicios.crear`, `servicios.modificar`, `servicios.desactivar`, `reservas.crear` y `reservas.cambiar_estado`.
 
 ---
 

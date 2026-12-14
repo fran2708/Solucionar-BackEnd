@@ -23,6 +23,8 @@ def list_audit(
     current: AdminUser,
     action: str | None = None,
     user_email: str | None = None,
+    entity: str | None = None,
+    entity_id: int | None = None,
     limit: int = Query(100, ge=1, le=500),
 ):
     stmt = select(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit)
@@ -30,4 +32,8 @@ def list_audit(
         stmt = stmt.where(AuditLog.action == action)
     if user_email:
         stmt = stmt.where(AuditLog.user_email.contains(user_email, autoescape=True))
+    if entity:
+        stmt = stmt.where(AuditLog.entity == entity)
+    if entity_id is not None:
+        stmt = stmt.where(AuditLog.entity_id == entity_id)
     return session.exec(stmt).all()
