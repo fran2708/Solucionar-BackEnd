@@ -3,12 +3,15 @@
 #   - POST /auth/register  
 #   - POST /auth/login     
 #   - GET  /auth/me        
+#   - POST /auth/logout
+#   - POST /auth/change-password
 # ------------------------------------------------------------
 from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import OperationalError, InterfaceError
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import Session, select
 
@@ -18,6 +21,7 @@ from schema.auth import RegisterRequest, UserPublic
 from schema.groups import Group
 from core.security import hash_password, verify_password
 from core.jwt import create_access_token, decode_token
+from core.audit import log_event
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -43,6 +47,7 @@ def register(data: RegisterRequest, session: SessionDep):
     session.add(user)
     session.commit()
     session.refresh(user)
+    log_event(session, "auth.registro", user=user)
 
     user_group = session.exec(select(Group).where(Group.name == user.role)).first()
     if user_group:
@@ -74,19 +79,29 @@ def login(
     form_data: OAuth2PasswordRequestForm = Depends(),  # espera fields: username, password
 ):
     # En el front, mandar email en el campo "username"
-    user = session.exec(select(User).where(User.email == form_data.username)).first()
+    try:
+        user = session.exec(select(User).where(User.email == form_data.username)).first()
+    except (OperationalError, InterfaceError):
+        # Base de datos inaccesible: se informa sin exponer detalles internos.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No se pudo conectar con la base de datos. Intentá nuevamente en unos minutos.",
+        )
     if not user or not verify_password(form_data.password, user.password_hash):
+        log_event(session, "auth.login_fallido", email=form_data.username)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales inválidas")
 
     if not user.is_active:
         detail = "Usuario bloqueado"
         if user.motivo_bloqueo:
             detail = f"Usuario bloqueado: {user.motivo_bloqueo}"
+        log_event(session, "auth.login_bloqueado", user=user)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
 
     user.ultimo_acceso = datetime.utcnow()
     session.add(user)
     session.commit()
+    log_event(session, "auth.login", user=user)
 
     token = create_access_token(
         {"sub": str(user.id), "email": user.email, "role": user.role}
@@ -138,3 +153,35 @@ def refresh_token(current: User = Depends(get_current_user)):
         "access_token": new_access,
         "token_type": "bearer",
     }
+
+
+# -------------------- LOGOUT --------------------
+@router.post("/logout")
+def logout(current: Annotated[User, Depends(get_current_user)], session: SessionDep):
+    """El token JWT no se invalida en el servidor: el cliente lo descarta. Acá solo se registra el evento."""
+    log_event(session, "auth.logout", user=current)
+    return {"status": "ok"}
+
+
+# -------------------- CHANGE PASSWORD --------------------
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8)
+
+
+@router.post("/change-password")
+def change_password(
+    data: ChangePasswordRequest,
+    current: Annotated[User, Depends(get_current_user)],
+    session: SessionDep,
+):
+    if not verify_password(data.current_password, current.password_hash):
+        log_event(session, "auth.cambio_clave_fallido", user=current)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La contraseña actual es incorrecta")
+    if data.new_password == data.current_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La nueva contraseña debe ser distinta de la actual")
+    current.password_hash = hash_password(data.new_password)
+    session.add(current)
+    session.commit()
+    log_event(session, "auth.cambio_clave", user=current)
+    return {"status": "ok"}

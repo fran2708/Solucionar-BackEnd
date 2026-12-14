@@ -14,6 +14,7 @@ from schema.reservations import (
 from schema.reviews import ReservationReview, ReservationReviewPublic
 from schema.services import Service
 from schema.users import User
+from core.audit import log_event
 from core.permissions import user_has_action
 from routers.auth import get_current_user
 
@@ -180,4 +181,5 @@ def update_reservation_status(
     session.add(reservation)
     session.commit()
     session.refresh(reservation)
+    log_event(session, "reservas.cambiar_estado", user=current_user, detail=f"reserva {reservation.id} -> {new_status.value}")
     return reservation

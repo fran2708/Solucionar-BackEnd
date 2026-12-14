@@ -68,6 +68,12 @@ class GroupCreate(SQLModel):
     description: str | None = None
 
 
+class GroupUpdate(SQLModel):
+    name: str | None = Field(default=None, min_length=1)
+    description: str | None = None
+    active: bool | None = None
+
+
 class ActionCreate(SQLModel):
     name: str
     description: str | None = None
