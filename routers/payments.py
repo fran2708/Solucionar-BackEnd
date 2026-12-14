@@ -12,6 +12,7 @@ from routers.auth import get_current_user
 from pydantic import BaseModel
 from uuid import uuid4
 from core.payment_gateways import get_gateway_adapter
+from core.audit import log_reservation_created
 from core.notifications import notify_new_reservation
 
 router = APIRouter(
@@ -164,6 +165,7 @@ def gateway_callback(payload: GatewayCallback, session: SessionDep):
     session.commit()
     session.refresh(payment)
     if created_res:
+        log_reservation_created(session, created_res)
         notify_new_reservation(session, created_res)
 
     return {"ok": True, "payment_id": payment.id, "status": payment.status}
@@ -209,6 +211,7 @@ def complete_payment(payment_id: int, session: SessionDep, current_user: Current
     session.commit()
     session.refresh(payment)
     if created_res:
+        log_reservation_created(session, created_res)
         notify_new_reservation(session, created_res)
     return payment
 
