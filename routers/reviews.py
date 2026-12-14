@@ -8,6 +8,7 @@ from sqlalchemy import func
 
 from database import get_session
 from core.audit import log_event
+from core.notifications import notify
 from core.permissions import user_has_action
 from routers.auth import get_current_user
 from schema.reservations import Reservation, ReservationStatus
@@ -53,6 +54,13 @@ def create_review(payload: ReservationReviewCreate, session: SessionDep, current
     session.add(review)
     session.commit()
     session.refresh(review)
+    service = session.get(Service, review.service_id)
+    if service:
+        notify(
+            session, service.provider_id, "resena_nueva",
+            f"{current_user.full_name} dejó una reseña de {review.rating} {'estrella' if review.rating == 1 else 'estrellas'} en “{service.title}”.",
+            f"/services/{service.id}",
+        )
     return review
 
 
@@ -79,6 +87,7 @@ def reply_to_review(review_id: int, payload: ReservationReviewReply, session: Se
     session.commit()
     session.refresh(review)
     log_event(session, "resenas.responder", user=current_user, detail=f"reseña {review.id}")
+    notify(session, review.client_id, "resena_respuesta", f"El proveedor respondió tu reseña de “{service.title}”.", "/account")
     return review
 
 

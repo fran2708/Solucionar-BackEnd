@@ -15,6 +15,7 @@ from schema.reviews import ReservationReview, ReservationReviewPublic
 from schema.services import Service
 from schema.users import User
 from core.audit import log_event
+from core.notifications import notify
 from core.permissions import user_has_action
 from routers.auth import get_current_user
 
@@ -182,4 +183,12 @@ def update_reservation_status(
     session.commit()
     session.refresh(reservation)
     log_event(session, "reservas.cambiar_estado", user=current_user, detail=f"reserva {reservation.id} -> {new_status.value}")
+    service = session.get(Service, reservation.service_id)
+    if service:
+        if new_status == ReservationStatus.CANCELLED_BY_CLIENT:
+            notify(session, service.provider_id, "reserva_estado", f"{current_user.full_name} canceló su reserva de “{service.title}”.", "/account")
+        elif new_status == ReservationStatus.CANCELLED_BY_PROVIDER:
+            notify(session, reservation.client_id, "reserva_estado", f"El proveedor canceló tu reserva de “{service.title}”.", "/account")
+        elif new_status == ReservationStatus.COMPLETED:
+            notify(session, reservation.client_id, "reserva_estado", f"Tu reserva de “{service.title}” fue resuelta. Ya podés dejar una reseña.", "/account")
     return reservation

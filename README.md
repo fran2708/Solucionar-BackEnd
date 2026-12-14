@@ -234,6 +234,17 @@ Una reserva nace en `pending` cuando se completa su pago. No hay paso de confirm
 
 Admin = requiere la acción `usuarios:administrar_permisos`.
 
+### Notificaciones (`/notifications`)
+
+| Método | Endpoint | Descripción | Auth |
+|---|---|---|---|
+| `GET` | `/notifications/?limit=` | Notificaciones del usuario (más recientes primero, máximo 100) | Sí |
+| `GET` | `/notifications/unread-count` | Cantidad de notificaciones sin leer | Sí |
+| `POST` | `/notifications/{id}/read` | Marcar una notificación como leída | Sí |
+| `POST` | `/notifications/read-all` | Marcar todas como leídas | Sí |
+
+Se generan dentro de la plataforma (sin correo) cuando: se crea una reserva (aviso al proveedor), una reserva se cancela o se resuelve (aviso a la otra parte), se deja una reseña (aviso al proveedor) y el proveedor responde una reseña (aviso al cliente).
+
 ### Auditoría y reportes — solo admin
 
 | Método | Endpoint | Descripción | Auth |

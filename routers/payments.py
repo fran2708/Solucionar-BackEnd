@@ -12,6 +12,7 @@ from routers.auth import get_current_user
 from pydantic import BaseModel
 from uuid import uuid4
 from core.payment_gateways import get_gateway_adapter
+from core.notifications import notify_new_reservation
 
 router = APIRouter(
     prefix="/payments",
@@ -138,6 +139,7 @@ def gateway_callback(payload: GatewayCallback, session: SessionDep):
         # store minimal details if raw not provided
         payment.gateway_response = {"status": payload.status, "transaction_id": payload.transaction_id}
 
+    created_res = None
     # If payment approved, create reservation from intent if missing
     if payment.status == PaymentStatus.COMPLETED and not payment.reservation_id:
         if not payment.service_id or not payment.reservation_datetime or not payment.client_id:
@@ -156,10 +158,13 @@ def gateway_callback(payload: GatewayCallback, session: SessionDep):
             session.refresh(new_res)
             payment.reservation_id = new_res.id
             session.add(new_res)
+            created_res = new_res
 
     session.add(payment)
     session.commit()
     session.refresh(payment)
+    if created_res:
+        notify_new_reservation(session, created_res)
 
     return {"ok": True, "payment_id": payment.id, "status": payment.status}
 
@@ -181,6 +186,7 @@ def complete_payment(payment_id: int, session: SessionDep, current_user: Current
     payment.status = PaymentStatus.COMPLETED
     payment.updated_at = datetime.utcnow()
 
+    created_res = None
     # Create reservation if not present
     if not payment.reservation_id:
         if not payment.service_id or not payment.reservation_datetime:
@@ -197,10 +203,13 @@ def complete_payment(payment_id: int, session: SessionDep, current_user: Current
         session.refresh(new_res)
         payment.reservation_id = new_res.id
         session.add(new_res)
+        created_res = new_res
 
     session.add(payment)
     session.commit()
     session.refresh(payment)
+    if created_res:
+        notify_new_reservation(session, created_res)
     return payment
 
 
