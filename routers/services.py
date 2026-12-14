@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, status, Depends, Query
 from sqlmodel import select, Session
 
 from core.enums import TipoArea
+from core.audit import log_event
 from core.permissions import user_has_action
 from routers.auth import get_current_user
 from schema.users import User
@@ -24,6 +25,13 @@ router = APIRouter(prefix="/services", tags=["services"])
 def create_category(payload: Category, session: SessionDep, current: CurrentUser):
     if not user_has_action(current, "categorias:crear"):
         raise HTTPException(status_code=403, detail="Solo ADMIN")
+    payload.id = None  # el id lo asigna la base, no el cliente
+    payload.name = payload.name.strip()
+    payload.slug = payload.slug.strip()
+    if not payload.name or not payload.slug:
+        raise HTTPException(status_code=400, detail="El nombre y el slug son obligatorios")
+    if payload.parent_id is not None and not session.get(Category, payload.parent_id):
+        raise HTTPException(status_code=400, detail="La categoría padre no existe")
     # slug uniqueness check
     existing = session.exec(select(Category).where(Category.slug == payload.slug)).first()
     if existing:
@@ -31,6 +39,7 @@ def create_category(payload: Category, session: SessionDep, current: CurrentUser
     session.add(payload)
     session.commit()
     session.refresh(payload)
+    log_event(session, "categorias.crear", user=current, detail=payload.slug)
     return payload
 
 @router.get("/categorias", response_model=List[Category])
@@ -51,9 +60,14 @@ def delete_category(cat_id: int, session: SessionDep, current: CurrentUser):
     cat = session.get(Category, cat_id)
     if not cat:
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
-    # TODO: decidir política (bloquear si hay servicios asociados)
+    if session.exec(select(Service.id).where(Service.category_id == cat_id).limit(1)).first():
+        raise HTTPException(status_code=400, detail="La categoría tiene servicios asociados y no se puede eliminar")
+    if session.exec(select(Category.id).where(Category.parent_id == cat_id).limit(1)).first():
+        raise HTTPException(status_code=400, detail="La categoría tiene subcategorías y no se puede eliminar")
+    slug = cat.slug
     session.delete(cat)
     session.commit()
+    log_event(session, "categorias.eliminar", user=current, detail=slug)
     return {"status": "ok"}
 
 # ----------------------- Servicios -----------------------
