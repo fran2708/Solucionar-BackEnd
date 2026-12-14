@@ -148,6 +148,10 @@ La documentación interactiva en `http://localhost:8000/docs`
 | `POST` | `/auth/login` | Login con OAuth2 Form → devuelve JWT | ❌ |
 | `GET` | `/auth/me` | Datos del usuario autenticado | ✅ |
 | `POST` | `/auth/refresh` | Emitir un nuevo access token | ✅ |
+| `POST` | `/auth/logout` | Registrar el cierre de sesión en la auditoría (el cliente descarta el token) | ✅ |
+| `POST` | `/auth/change-password` | Cambiar la contraseña (pide la actual; la nueva, mínimo 8 caracteres) | ✅ |
+
+Si la base de datos no responde, `/auth/login` devuelve `503`.
 
 ### 👤 Usuarios (`/users`)
 
@@ -220,6 +224,7 @@ Una reserva nace en `pending` cuando se completa su pago. No hay paso de confirm
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
 | `GET` / `POST` | `/groups` | Listar / crear grupos | 🛡️ admin |
+| `PUT` / `DELETE` | `/groups/{group_id}` | Modificar / eliminar un grupo (los grupos `USER`, `PROVIDER` y `ADMIN` no se renombran, desactivan ni eliminan; un grupo con usuarios asignados no se elimina) | 🛡️ admin |
 | `GET` / `POST` | `/groups/actions` | Listar / crear acciones | 🛡️ admin |
 | `POST` / `DELETE` | `/groups/{group_id}/acciones/{action_id}` | Asignar / revocar acción a un grupo | 🛡️ admin |
 | `POST` / `DELETE` | `/groups/users/{user_id}/grupos/{group_id}` | Agregar / quitar usuario de un grupo | 🛡️ admin |
@@ -227,6 +232,15 @@ Una reserva nace en `pending` cuando se completa su pago. No hay paso de confirm
 | `POST` | `/groups/users/{user_id}/desbloquear` | Desbloquear usuario | 🛡️ admin |
 
 🛡️ admin = requiere la acción `usuarios:administrar_permisos`.
+
+### 📋 Auditoría y reportes — solo admin
+
+| Método | Endpoint | Descripción | Auth |
+|---|---|---|---|
+| `GET` | `/audit/?action=&user_email=&limit=` | Eventos registrados (más recientes primero, máximo 500) | 🛡️ admin |
+| `GET` | `/reports/summary` | Totales, reservas por estado y por mes, comisiones y servicios más reservados | 🛡️ admin |
+
+La tabla `audit_log` registra inicio y cierre de sesión, intentos fallidos, registro, cambio de contraseña, cambios de estado de reservas y operaciones de administración de grupos y usuarios (acciones con formato `modulo.evento`, por ejemplo `auth.login`).
 
 ---
 
