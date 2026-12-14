@@ -11,7 +11,7 @@
 
 ---
 
-## 📋 Descripción
+## Descripción
 
 **Solucion.ar** es una plataforma marketplace que conecta clientes con proveedores de servicios. Este repositorio contiene el backend completo desarrollado con **FastAPI** como proyecto final de la carrera de Ingeniería en Sistemas de Información (UAI, 2025).
 
@@ -19,7 +19,7 @@ El sistema cubre el ciclo completo: registro y autenticación de usuarios y prov
 
 ---
 
-## 🏗️ Arquitectura
+## Arquitectura
 
 El backend está organizado con una **arquitectura modular por dominio**, separando responsabilidades en routers, esquemas Pydantic y capa de base de datos:
 
@@ -63,7 +63,7 @@ Solucionar-BackEnd/
 
 ---
 
-## ⚙️ Stack Técnico
+## Stack Técnico
 
 | Categoría | Tecnología |
 |---|---|
@@ -79,7 +79,7 @@ Solucionar-BackEnd/
 
 ---
 
-## 🚀 Instalación y ejecución local
+## Instalación y ejecución local
 
 ### Prerrequisitos
 
@@ -138,113 +138,113 @@ La documentación interactiva en `http://localhost:8000/docs`
 
 ---
 
-## 📡 Endpoints principales
+## Endpoints principales
 
-### 🔐 Autenticación (`/auth`)
+### Autenticación (`/auth`)
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/auth/register` | Registro de nuevo usuario/proveedor | ❌ |
-| `POST` | `/auth/login` | Login con OAuth2 Form → devuelve JWT | ❌ |
-| `GET` | `/auth/me` | Datos del usuario autenticado | ✅ |
-| `POST` | `/auth/refresh` | Emitir un nuevo access token | ✅ |
-| `POST` | `/auth/logout` | Registrar el cierre de sesión en la auditoría (el cliente descarta el token) | ✅ |
-| `POST` | `/auth/change-password` | Cambiar la contraseña (pide la actual; la nueva, mínimo 8 caracteres) | ✅ |
+| `POST` | `/auth/register` | Registro de nuevo usuario/proveedor | No |
+| `POST` | `/auth/login` | Login con OAuth2 Form → devuelve JWT | No |
+| `GET` | `/auth/me` | Datos del usuario autenticado | Sí |
+| `POST` | `/auth/refresh` | Emitir un nuevo access token | Sí |
+| `POST` | `/auth/logout` | Registrar el cierre de sesión en la auditoría (el cliente descarta el token) | Sí |
+| `POST` | `/auth/change-password` | Cambiar la contraseña (pide la actual; la nueva, mínimo 8 caracteres) | Sí |
 
 Si la base de datos no responde, `/auth/login` devuelve `503`.
 
-### 👤 Usuarios (`/users`)
+### Usuarios (`/users`)
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `GET` | `/users/me/profile` | Perfil del usuario autenticado | ✅ |
-| `PUT` | `/users/me/profile` | Editar perfil | ✅ |
-| `GET` | `/users/me/history` | Historial del usuario | ✅ |
-| `GET` | `/users` | Listado de usuarios | 🛡️ admin |
+| `GET` | `/users/me/profile` | Perfil del usuario autenticado | Sí |
+| `PUT` | `/users/me/profile` | Editar perfil | Sí |
+| `GET` | `/users/me/history` | Historial del usuario | Sí |
+| `GET` | `/users` | Listado de usuarios | Admin |
 
-### 🧰 Proveedores (`/providers`)
-
-| Método | Endpoint | Descripción | Auth |
-|---|---|---|---|
-| `GET` | `/providers/me` | Perfil de proveedor del usuario | ✅ |
-| `PUT` | `/providers/me` | Crear o actualizar perfil de proveedor (valida CUIT) | ✅ |
-| `GET` | `/providers/me/dashboard` | Dashboard del proveedor | ✅ |
-| `GET` | `/providers/me/status` | Estado de onboarding del proveedor | ✅ |
-
-### 📦 Servicios (`/services`)
+### Proveedores (`/providers`)
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `GET` | `/services` | Listado de servicios (filtros `q`, `category_id`) | ❌ |
-| `GET` | `/services/{id}` | Detalle de un servicio | ❌ |
-| `GET` | `/services/mios` | Servicios del proveedor autenticado | ✅ |
-| `POST` | `/services` | Crear publicación (proveedor) | ✅ |
-| `PUT` | `/services/{id}` | Editar publicación | ✅ |
-| `DELETE` | `/services/{id}` | Desactivar publicación | ✅ |
-| `GET` / `POST` | `/services/{id}/imagenes` | Listar / reemplazar imágenes | ❌ / ✅ |
-| `GET` / `POST` | `/services/{id}/horarios` | Listar / reemplazar horarios | ❌ / ✅ |
-| `GET` | `/services/categorias` | Listado de categorías | ❌ |
-| `GET` | `/services/categorias/{id}` | Detalle de una categoría | ❌ |
-| `POST` | `/services/categorias` | Crear categoría (acción `categorias:crear`) | ✅ |
-| `DELETE` | `/services/categorias/{id}` | Eliminar categoría (acción `categorias:eliminar`) | ✅ |
+| `GET` | `/providers/me` | Perfil de proveedor del usuario | Sí |
+| `PUT` | `/providers/me` | Crear o actualizar perfil de proveedor (valida CUIT) | Sí |
+| `GET` | `/providers/me/dashboard` | Dashboard del proveedor | Sí |
+| `GET` | `/providers/me/status` | Estado de onboarding del proveedor | Sí |
 
-### 📅 Reservas (`/reservations`)
+### Servicios (`/services`)
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/reservations` | Deshabilitado: responde 400. Las reservas se crean al completar el pago (ver Pagos) | ✅ |
-| `GET` | `/reservations/my-reservations` | Reservas del usuario autenticado | ✅ |
-| `GET` | `/reservations/provider-reservations` | Reservas recibidas por el proveedor | ✅ |
-| `PATCH` | `/reservations/{id}/status` | El cliente cancela (`cancelled_by_client`); el proveedor cancela (`cancelled_by_provider`) o completa (`completed`) | ✅ |
+| `GET` | `/services` | Listado de servicios (filtros `q`, `category_id`) | No |
+| `GET` | `/services/{id}` | Detalle de un servicio | No |
+| `GET` | `/services/mios` | Servicios del proveedor autenticado | Sí |
+| `POST` | `/services` | Crear publicación (proveedor) | Sí |
+| `PUT` | `/services/{id}` | Editar publicación | Sí |
+| `DELETE` | `/services/{id}` | Desactivar publicación | Sí |
+| `GET` / `POST` | `/services/{id}/imagenes` | Listar / reemplazar imágenes | No / Sí |
+| `GET` / `POST` | `/services/{id}/horarios` | Listar / reemplazar horarios | No / Sí |
+| `GET` | `/services/categorias` | Listado de categorías | No |
+| `GET` | `/services/categorias/{id}` | Detalle de una categoría | No |
+| `POST` | `/services/categorias` | Crear categoría; nombre y slug obligatorios, slug único, padre opcional (acción `categorias:crear`) | Sí |
+| `DELETE` | `/services/categorias/{id}` | Eliminar categoría; se rechaza si tiene servicios o subcategorías (acción `categorias:eliminar`) | Sí |
+
+### Reservas (`/reservations`)
+
+| Método | Endpoint | Descripción | Auth |
+|---|---|---|---|
+| `POST` | `/reservations` | Deshabilitado: responde 400. Las reservas se crean al completar el pago (ver Pagos) | Sí |
+| `GET` | `/reservations/my-reservations` | Reservas del usuario autenticado | Sí |
+| `GET` | `/reservations/provider-reservations` | Reservas recibidas por el proveedor | Sí |
+| `PATCH` | `/reservations/{id}/status` | El cliente cancela (`cancelled_by_client`); el proveedor cancela (`cancelled_by_provider`) o completa (`completed`) | Sí |
 
 Una reserva nace en `pending` cuando se completa su pago. No hay paso de confirmación: el proveedor la completa o la cancela, y los estados `completed` y cancelada son finales (no admiten más cambios).
 
-### ⭐ Reseñas (`/reviews`)
+### Reseñas (`/reviews`)
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/reviews` | Crear reseña de una reserva | ✅ |
-| `GET` | `/reviews/service/{service_id}` | Reseñas de un servicio | ❌ |
-| `GET` | `/reviews/my` | Reseñas del usuario autenticado | ✅ |
-| `GET` | `/reviews/summary?service_ids=...` | Resumen de calificaciones por servicio | ❌ |
+| `POST` | `/reviews` | Crear reseña de una reserva | Sí |
+| `GET` | `/reviews/service/{service_id}` | Reseñas de un servicio | No |
+| `GET` | `/reviews/my` | Reseñas del usuario autenticado | Sí |
+| `GET` | `/reviews/summary?service_ids=...` | Resumen de calificaciones por servicio | No |
 
-### 💳 Pagos (`/payments`)
-
-| Método | Endpoint | Descripción | Auth |
-|---|---|---|---|
-| `POST` | `/payments` | Crear pago con los datos de la reserva (servicio, fecha y notas); la reserva todavía no existe | ✅ |
-| `POST` | `/payments/{id}/initiate` | Iniciar pago en el gateway (adapter pattern) | ✅ |
-| `POST` | `/payments/gateway-callback` | Recibir callback del gateway (webhook) | ❌ |
-| `POST` | `/payments/{id}/complete` | Marcar pago como completado (simula el callback) y crear la reserva en `pending` | ✅ |
-| `GET` | `/payments/my-payments` | Pagos del usuario autenticado | ✅ |
-| `GET` | `/payments/{id}` | Detalle de un pago | ✅ |
-
-### 🛡️ Grupos y permisos (`/groups`) — solo admin
+### Pagos (`/payments`)
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `GET` / `POST` | `/groups` | Listar / crear grupos | 🛡️ admin |
-| `PUT` / `DELETE` | `/groups/{group_id}` | Modificar / eliminar un grupo (los grupos `USER`, `PROVIDER` y `ADMIN` no se renombran, desactivan ni eliminan; un grupo con usuarios asignados no se elimina) | 🛡️ admin |
-| `GET` / `POST` | `/groups/actions` | Listar / crear acciones | 🛡️ admin |
-| `POST` / `DELETE` | `/groups/{group_id}/acciones/{action_id}` | Asignar / revocar acción a un grupo | 🛡️ admin |
-| `POST` / `DELETE` | `/groups/users/{user_id}/grupos/{group_id}` | Agregar / quitar usuario de un grupo | 🛡️ admin |
-| `POST` | `/groups/users/{user_id}/bloquear` | Bloquear usuario | 🛡️ admin |
-| `POST` | `/groups/users/{user_id}/desbloquear` | Desbloquear usuario | 🛡️ admin |
+| `POST` | `/payments` | Crear pago con los datos de la reserva (servicio, fecha y notas); la reserva todavía no existe | Sí |
+| `POST` | `/payments/{id}/initiate` | Iniciar pago en el gateway (adapter pattern) | Sí |
+| `POST` | `/payments/gateway-callback` | Recibir callback del gateway (webhook) | No |
+| `POST` | `/payments/{id}/complete` | Marcar pago como completado (simula el callback) y crear la reserva en `pending` | Sí |
+| `GET` | `/payments/my-payments` | Pagos del usuario autenticado | Sí |
+| `GET` | `/payments/{id}` | Detalle de un pago | Sí |
 
-🛡️ admin = requiere la acción `usuarios:administrar_permisos`.
-
-### 📋 Auditoría y reportes — solo admin
+### Grupos y permisos (`/groups`) — solo admin
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `GET` | `/audit/?action=&user_email=&limit=` | Eventos registrados (más recientes primero, máximo 500) | 🛡️ admin |
-| `GET` | `/reports/summary` | Totales, reservas por estado y por mes, comisiones y servicios más reservados | 🛡️ admin |
+| `GET` / `POST` | `/groups` | Listar / crear grupos | Admin |
+| `PUT` / `DELETE` | `/groups/{group_id}` | Modificar / eliminar un grupo (los grupos `USER`, `PROVIDER` y `ADMIN` no se renombran, desactivan ni eliminan; un grupo con usuarios asignados no se elimina) | Admin |
+| `GET` / `POST` | `/groups/actions` | Listar / crear acciones | Admin |
+| `POST` / `DELETE` | `/groups/{group_id}/acciones/{action_id}` | Asignar / revocar acción a un grupo | Admin |
+| `POST` / `DELETE` | `/groups/users/{user_id}/grupos/{group_id}` | Agregar / quitar usuario de un grupo | Admin |
+| `POST` | `/groups/users/{user_id}/bloquear` | Bloquear usuario | Admin |
+| `POST` | `/groups/users/{user_id}/desbloquear` | Desbloquear usuario | Admin |
+
+Admin = requiere la acción `usuarios:administrar_permisos`.
+
+### Auditoría y reportes — solo admin
+
+| Método | Endpoint | Descripción | Auth |
+|---|---|---|---|
+| `GET` | `/audit/?action=&user_email=&limit=` | Eventos registrados (más recientes primero, máximo 500) | Admin |
+| `GET` | `/reports/summary` | Totales, reservas por estado y por mes, comisiones y servicios más reservados | Admin |
 
 La tabla `audit_log` registra inicio y cierre de sesión, intentos fallidos, registro, cambio de contraseña, cambios de estado de reservas y operaciones de administración de grupos y usuarios (acciones con formato `modulo.evento`, por ejemplo `auth.login`).
 
 ---
 
-## 🔑 Características destacadas
+## Características destacadas
 
 - **Patrón Adapter para pagos**: interfaz común (`PaymentGatewayAdapter`) con adapters simulados de MercadoPago, tarjeta y transferencia, más simulación de webhooks y callbacks
 - **JWT/OAuth2**: autenticación stateless con tokens de acceso y endpoint de refresh
@@ -255,14 +255,14 @@ La tabla `audit_log` registra inicio y cierre de sesión, intentos fallidos, reg
 
 ---
 
-## 🔗 Repositorio Frontend
+## Repositorio Frontend
 
 El frontend de esta aplicación se encuentra en:
 [Solucionar-FrontEnd](https://github.com/fran2708/Solucionar-FrontEnd)
 
 ---
 
-## 👤 Autor
+## Autor
 
 **Franco Paladini**
 [GitHub](https://github.com/fran2708)
