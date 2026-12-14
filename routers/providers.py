@@ -11,6 +11,7 @@ from schema.providers import ProviderProfile
 from schema.services import Service
 from schema.reservations import Reservation, ReservationStatus
 from schema.reviews import ReservationReview
+from schema.payments import Payment, PaymentStatus
 from schema.groups import Group
 from core.enums import Role, CATEGORY_CHOICES, SERVICE_AREA_CHOICES
 
@@ -33,7 +34,7 @@ def get_my_provider(current_user: Annotated[User, Depends(get_current_user)], se
 @router.get("/me/dashboard")
 def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)], session: SessionDep):
     """
-    Métricas básicas del proveedor. Placeholder hasta implementar Reservas/Pagos/Reseñas.
+    Métricas del proveedor: servicios, reservas, calificación e ingresos netos.
     """
     profile = session.exec(select(ProviderProfile).where(ProviderProfile.user_id == current_user.id)).first()
     if not profile:
@@ -77,6 +78,22 @@ def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)],
     rating_average = float(rating_row[0]) if rating_row[0] is not None else 0.0
     rating_count = int(rating_row[1]) if rating_row[1] is not None else 0
 
+    # Ingresos: monto neto (sin comisión) de los pagos cobrados de sus servicios,
+    # sin contar las reservas canceladas.
+    revenue_total = float(
+        session.exec(
+            select(func.coalesce(func.sum(Payment.net_amount), 0))
+            .select_from(Payment)
+            .join(Service, Payment.service_id == Service.id)
+            .join(Reservation, Payment.reservation_id == Reservation.id)
+            .where(
+                Service.provider_id == current_user.id,
+                Payment.status == PaymentStatus.COMPLETED,
+                Reservation.status.in_([ReservationStatus.PENDING.value, ReservationStatus.CONFIRMED.value, ReservationStatus.COMPLETED.value]),
+            )
+        ).one()
+    )
+
     return {
         "provider_id": profile.id,
         "totals": {
@@ -90,7 +107,7 @@ def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)],
             "count": rating_count,
         },
         "revenue": {
-            "total": 0.0,
+            "total": round(revenue_total, 2),
             "currency": "ARS",
         }
     }
