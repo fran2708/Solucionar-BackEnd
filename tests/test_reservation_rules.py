@@ -1,0 +1,89 @@
+"""Pruebas de unidad de core.reservation_rules.check_status_change.
+
+Caja blanca (ruta básica): la función tiene 6 decisiones, complejidad ciclomática V = 7, y se
+prueba un camino linealmente independiente por cada una (C1 a C7).
+Caja negra: partición equivalente de los estados (finales / no finales / no soportados) y de los actores.
+"""
+import itertools
+
+import pytest
+from fastapi import HTTPException
+
+from core.reservation_rules import check_status_change
+from schema.reservations import ReservationStatus as S
+
+P, CONF, CBC, CBP, DONE = S.PENDING, S.CONFIRMED, S.CANCELLED_BY_CLIENT, S.CANCELLED_BY_PROVIDER, S.COMPLETED
+
+
+def call(current, new, client=False, action=False, owner=False):
+    check_status_change(current, new, is_reservation_client=client, has_provider_action=action, owns_service=owner)
+
+
+def error_of(*args, **kwargs):
+    with pytest.raises(HTTPException) as e:
+        call(*args, **kwargs)
+    return e.value.status_code, e.value.detail
+
+
+# ---------------- Caja blanca: caminos básicos ----------------
+
+def test_c1_reserva_finalizada_no_admite_cambios():
+    assert error_of(DONE, CBC, client=True)[0] == 400
+
+
+def test_c2_cancelar_como_cliente_ajeno():
+    assert error_of(P, CBC, client=False) == (403, "Solo el cliente puede cancelar esta reserva.")
+
+
+def test_c3_cancelar_como_cliente_de_la_reserva():
+    call(P, CBC, client=True)
+
+
+def test_c4_resolver_sin_ser_proveedor():
+    assert error_of(P, DONE, action=False, owner=True) == (403, "Solo el proveedor puede realizar esta acción.")
+
+
+def test_c5_proveedor_de_otro_servicio():
+    assert error_of(P, CBP, action=True, owner=False) == (403, "No tienes permisos sobre esta reserva.")
+
+
+def test_c6_proveedor_dueno_del_servicio():
+    call(P, DONE, action=True, owner=True)
+    call(P, CBP, action=True, owner=True)
+
+
+def test_c7_estado_no_soportado():
+    assert error_of(P, CONF, client=True, action=True, owner=True) == (400, "Estado solicitado no soportado.")
+
+
+# ---------------- Caja negra: partición equivalente ----------------
+
+NON_FINAL, FINAL = (P, CONF), (CBC, CBP, DONE)
+PERMITIDOS = (CBC, CBP, DONE)
+
+
+@pytest.mark.parametrize("current,new", list(itertools.product(NON_FINAL + FINAL, list(S))))
+def test_tabla_de_transiciones_con_un_actor_con_todos_los_permisos(current, new):
+    if current in FINAL:
+        assert error_of(current, new, client=True, action=True, owner=True)[0] == 400
+    elif new in PERMITIDOS:
+        call(current, new, client=True, action=True, owner=True)
+    else:
+        assert error_of(current, new, client=True, action=True, owner=True)[0] == 400
+
+
+@pytest.mark.parametrize("new,client,action,owner,esperado", [
+    (CBC, True, False, False, None),   # el cliente cancela
+    (CBC, False, True, True, 403),     # el proveedor no cancela como si fuera el cliente
+    (CBP, True, False, False, 403),    # el cliente no cancela como proveedor
+    (DONE, True, False, False, 403),   # el cliente no resuelve
+    (CBP, False, True, True, None),    # el proveedor cancela
+    (DONE, False, True, True, None),   # el proveedor resuelve
+    (DONE, False, True, False, 403),   # proveedor de otro servicio
+    (DONE, False, False, False, 403),  # usuario sin relación
+])
+def test_actores(new, client, action, owner, esperado):
+    if esperado is None:
+        call(P, new, client=client, action=action, owner=owner)
+    else:
+        assert error_of(P, new, client=client, action=action, owner=owner)[0] == esperado
