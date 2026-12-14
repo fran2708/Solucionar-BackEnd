@@ -204,6 +204,7 @@ Una reserva nace en `pending` cuando se completa su pago. No hay paso de confirm
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
 | `POST` | `/reviews` | Crear reseña de una reserva | Sí |
+| `POST` | `/reviews/{id}/reply` | Responder una reseña (solo el proveedor del servicio; una respuesta por reseña, hasta 1000 caracteres) | Sí |
 | `GET` | `/reviews/service/{service_id}` | Reseñas de un servicio | No |
 | `GET` | `/reviews/my` | Reseñas del usuario autenticado | Sí |
 | `GET` | `/reviews/summary?service_ids=...` | Resumen de calificaciones por servicio | No |
