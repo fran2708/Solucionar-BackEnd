@@ -174,6 +174,8 @@ Si la base de datos no responde, `/auth/login` devuelve `503`.
 | `PUT` | `/users/me/profile` | Editar perfil | Sí |
 | `GET` | `/users/me/history` | Historial del usuario | Sí |
 | `GET` | `/users` | Listado de usuarios | Admin |
+| `PUT` | `/users/{id}` | Editar los datos de un usuario (nombre, email, teléfono, provincia, ciudad y documento); solo se actualizan los campos enviados y el cambio se audita con valores anteriores y nuevos | Admin |
+| `POST` | `/users/{id}/reset-password` | Generar una contraseña temporal (se devuelve una sola vez y no se guarda en la auditoría) y avisar al usuario; no aplica a la propia cuenta | Admin |
 
 ### Proveedores (`/providers`)
 

@@ -4,8 +4,9 @@
 # ------------------------------------------------------------
 from __future__ import annotations
 from datetime import date, datetime
-from pydantic import BaseModel, EmailStr
-from sqlmodel import SQLModel
+import re
+from pydantic import BaseModel, EmailStr, field_validator
+from sqlmodel import Field, SQLModel
 from typing import List, Optional
 from core.enums import Role, TaxStatus, TipoDocumento
 from schema.groups import GroupPublic
@@ -103,5 +104,31 @@ class UserAdminPublic(SQLModel):
     email: str
     role: Role
     is_active: bool
+    phone: Optional[str] = None
+    province: Optional[str] = None
+    city: Optional[str] = None
+    tipo_documento: Optional[TipoDocumento] = None
+    nro_documento: Optional[str] = None
+    fecha_nacimiento: Optional[date] = None
     motivo_bloqueo: Optional[str] = None
     groups: List[GroupPublic] = []
+
+
+class AdminUserUpdate(SQLModel):
+    """Edición de datos de un usuario por el administrador (solo se actualizan los campos enviados)."""
+    full_name: str | None = Field(default=None, min_length=1)
+    email: str | None = None
+    phone: str | None = None
+    province: str | None = None
+    city: str | None = None
+    tipo_documento: Optional[TipoDocumento] = None
+    nro_documento: Optional[str] = None
+    fecha_nacimiento: Optional[date] = None
+
+    @field_validator("email")
+    @classmethod
+    def _email_shape(cls, v: str | None) -> str | None:
+        # igual de permisivo que el registro: solo se exige algo@algo
+        if v is not None and not re.match(r"^[^@\s]+@[^@\s]+$", v):
+            raise ValueError("Email inválido")
+        return v

@@ -38,6 +38,7 @@ def log_event(
 
 SERVICE_FIELDS = ("title", "description", "price", "currency", "duration_min", "area_type", "location_note",
                   "price_to_agree", "category_id", "radius_km", "availability_start_date", "availability_end_date", "active")
+USER_FIELDS = ("full_name", "email", "phone", "province", "city", "tipo_documento", "nro_documento", "fecha_nacimiento")
 RESERVATION_FIELDS = ("service_id", "client_id", "reservation_datetime", "status", "notes")
 
 
