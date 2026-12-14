@@ -1,19 +1,24 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import List, Annotated
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlmodel import Session, select
 from sqlalchemy import func
 
 from database import get_session
+from core.audit import log_event
+from core.permissions import user_has_action
 from routers.auth import get_current_user
 from schema.reservations import Reservation, ReservationStatus
 from schema.reviews import (
     ReservationReview,
     ReservationReviewCreate,
     ReservationReviewPublic,
+    ReservationReviewReply,
     ReservationReviewSummary,
 )
+from schema.services import Service
 from schema.users import User
 
 router = APIRouter(prefix="/reviews", tags=["reviews"])
@@ -48,6 +53,32 @@ def create_review(payload: ReservationReviewCreate, session: SessionDep, current
     session.add(review)
     session.commit()
     session.refresh(review)
+    return review
+
+
+@router.post("/{review_id}/reply", response_model=ReservationReviewPublic)
+def reply_to_review(review_id: int, payload: ReservationReviewReply, session: SessionDep, current_user: CurrentUser):
+    review = session.get(ReservationReview, review_id)
+    if not review:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reseña no encontrada")
+    service = session.get(Service, review.service_id)
+    if (
+        not service
+        or service.provider_id != current_user.id
+        or not user_has_action(current_user, "reservations:gestionar_como_proveedor")
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo el proveedor del servicio puede responder la reseña")
+    if review.reply:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La reseña ya tiene una respuesta")
+    reply = payload.reply.strip()
+    if not reply:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La respuesta no puede estar vacía")
+    review.reply = reply
+    review.replied_at = datetime.utcnow()
+    session.add(review)
+    session.commit()
+    session.refresh(review)
+    log_event(session, "resenas.responder", user=current_user, detail=f"reseña {review.id}")
     return review
 
 
