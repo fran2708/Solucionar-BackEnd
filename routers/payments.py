@@ -84,6 +84,9 @@ def initiate_payment(payment_id: int, session: SessionDep, current_user: Current
     if payment.client_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado")
 
+    if payment.status == PaymentStatus.CANCELLED:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El pago fue descartado.")
+
     adapter = get_gateway_adapter(payment.gateway)
     initiation = adapter.initiate(payment)
 
@@ -123,6 +126,9 @@ def gateway_callback(payload: GatewayCallback, session: SessionDep):
 
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pago no encontrado")
+
+    if payment.status == PaymentStatus.CANCELLED:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El pago fue descartado.")
 
     # Update transaction id and state via adapter
     payment.transaction_id = payload.transaction_id
@@ -185,6 +191,9 @@ def complete_payment(payment_id: int, session: SessionDep, current_user: Current
     if payment.client_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado")
 
+    if payment.status == PaymentStatus.CANCELLED:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El pago fue descartado.")
+
     payment.status = PaymentStatus.COMPLETED
     payment.updated_at = datetime.utcnow()
 
@@ -213,6 +222,31 @@ def complete_payment(payment_id: int, session: SessionDep, current_user: Current
     if created_res:
         log_reservation_created(session, created_res)
         notify_new_reservation(session, created_res)
+    return payment
+
+
+@router.post("/{payment_id}/cancel", response_model=PaymentPublic)
+def cancel_payment(payment_id: int, session: SessionDep, current_user: CurrentUser):
+    """
+    Descarta un pago que el cliente dejó sin terminar (`initialized` o `pending`, sin reserva).
+    Un pago descartado ya no se puede iniciar ni completar. Es idempotente.
+    """
+    payment = session.get(Payment, payment_id)
+    if not payment:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pago no encontrado")
+    if payment.client_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado")
+
+    if payment.status == PaymentStatus.CANCELLED:
+        return payment
+    if payment.status not in (PaymentStatus.INITIALIZED, PaymentStatus.PENDING) or payment.reservation_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Solo se pueden descartar pagos pendientes.")
+
+    payment.status = PaymentStatus.CANCELLED
+    payment.updated_at = datetime.utcnow()
+    session.add(payment)
+    session.commit()
+    session.refresh(payment)
     return payment
 
 

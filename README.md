@@ -235,6 +235,7 @@ Una reserva nace en `pending` cuando se completa su pago. No hay paso de confirm
 | `POST` | `/payments/{id}/initiate` | Iniciar pago en el gateway (adapter pattern) | Sí |
 | `POST` | `/payments/gateway-callback` | Recibir callback del gateway (webhook) | No |
 | `POST` | `/payments/{id}/complete` | Marcar pago como completado (simula el callback) y crear la reserva en `pending` | Sí |
+| `POST` | `/payments/{id}/cancel` | Descartar un pago que quedó sin terminar (`initialized` o `pending`, sin reserva). Un pago descartado no se puede iniciar ni completar | Sí |
 | `GET` | `/payments/my-payments` | Pagos del usuario autenticado | Sí |
 | `GET` | `/payments/{id}` | Detalle de un pago | Sí |
 
