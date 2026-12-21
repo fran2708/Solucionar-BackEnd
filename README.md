@@ -147,6 +147,7 @@ pip install -r requirements-dev.txt
 python -m pytest tests -q
 ```
 
+- `tests/test_report_rules.py`: porcentajes y agrupación de pagos de los indicadores de reportes (`core/report_rules.py`).
 - `tests/test_reservation_rules.py`: regla de cambio de estado de una reserva (`core/reservation_rules.py`). Caja blanca: un caso por cada camino básico (complejidad ciclomática 9). Caja negra: tabla completa de transiciones y combinaciones de actor.
 
 Las pruebas de punta a punta están en el repositorio Frontend (`e2e/`).
@@ -185,7 +186,7 @@ Si la base de datos no responde, `/auth/login` devuelve `503`.
 |---|---|---|---|
 | `GET` | `/providers/me` | Perfil de proveedor del usuario | Sí |
 | `PUT` | `/providers/me` | Crear o actualizar perfil de proveedor (valida CUIT) | Sí |
-| `GET` | `/providers/me/dashboard` | Dashboard del proveedor: servicios, reservas, calificación e ingresos netos (pagos cobrados menos comisión, sin reservas canceladas) | Sí |
+| `GET` | `/providers/me/dashboard` | Dashboard del proveedor: servicios, reservas, calificación e ingresos netos (pagos cobrados menos comisión, sin reservas canceladas), tasas de cumplimiento y cancelación, desglose por servicio (reservas, ingresos, favoritos, guardados sin reservar) y por mes (últimos 6) | Sí |
 | `GET` | `/providers/me/status` | Estado de onboarding del proveedor | Sí |
 
 ### Servicios (`/services`)
@@ -282,7 +283,7 @@ Se generan dentro de la plataforma (sin correo) cuando: se crea una reserva (avi
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
 | `GET` | `/audit/?action=&user_email=&entity=&entity_id=&limit=` | Eventos registrados (más recientes primero, máximo 500); con `entity` (`servicio`, `reserva`, `usuario` o `categoria`) y `entity_id` devuelve el historial de ese elemento | `auditoria:ver` |
-| `GET` | `/reports/summary` | Totales, reservas por estado y por mes, comisiones y servicios más reservados | `reportes:ver` |
+| `GET` | `/reports/summary` | Totales, reservas por estado y por mes, comisiones, servicios más reservados, tasas de cumplimiento y cancelación, pagos por situación y conversión, categorías con más reservas, usuarios y proveedores nuevos por mes, servicios sin reservas y favoritos guardados sin reservar (solo cuentas, nunca quién) | `reportes:ver` |
 
 La tabla `audit_log` registra inicio y cierre de sesión, intentos fallidos, registro, cambio de contraseña, cambios de estado de reservas y operaciones de administración de grupos y usuarios (acciones con formato `modulo.evento`, por ejemplo `auth.login`).
 

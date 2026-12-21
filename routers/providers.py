@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
-from sqlalchemy import func
+from sqlalchemy import exists, func
 
 from routers.auth import get_current_user, SessionDep
 from schema.users import User
@@ -14,6 +14,7 @@ from schema.reviews import ReservationReview
 from schema.payments import Payment, PaymentStatus
 from schema.favorites import Favorite
 from schema.groups import Group
+from core.report_rules import rate
 from core.enums import Role, CATEGORY_CHOICES, SERVICE_AREA_CHOICES
 
 router = APIRouter(prefix="/providers", tags=["providers"])
@@ -105,8 +106,72 @@ def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)],
         ).one()
     )
 
+    # Desglose por servicio y por mes: una consulta agrupada por indicador, no por fila.
+    owned = Service.provider_id == current_user.id
+    counted = [ReservationStatus.PENDING.value, ReservationStatus.CONFIRMED.value, ReservationStatus.COMPLETED.value]
+    cancelled_values = [ReservationStatus.CANCELLED_BY_CLIENT.value, ReservationStatus.CANCELLED_BY_PROVIDER.value]
+
+    svc_rows = session.exec(select(Service.id, Service.title).where(owned, Service.active == True)).all()  # noqa: E712
+    res_by_svc = dict(session.exec(
+        select(Reservation.service_id, func.count()).join(Service, Reservation.service_id == Service.id)
+        .where(owned).group_by(Reservation.service_id)
+    ).all())
+    rev_by_svc = dict(session.exec(
+        select(Payment.service_id, func.coalesce(func.sum(Payment.net_amount), 0))
+        .join(Service, Payment.service_id == Service.id).join(Reservation, Payment.reservation_id == Reservation.id)
+        .where(owned, Payment.status == PaymentStatus.COMPLETED, Reservation.status.in_(counted))
+        .group_by(Payment.service_id)
+    ).all())
+    fav_by_svc = dict(session.exec(
+        select(Favorite.service_id, func.count()).join(Service, Favorite.service_id == Service.id)
+        .where(owned).group_by(Favorite.service_id)
+    ).all())
+    never = ~exists().where(Reservation.client_id == Favorite.user_id, Reservation.service_id == Favorite.service_id)
+    saved_by_svc = dict(session.exec(
+        select(Favorite.service_id, func.count()).join(Service, Favorite.service_id == Service.id)
+        .where(owned, never).group_by(Favorite.service_id)
+    ).all())
+    by_service = [
+        {
+            "service_id": sid,
+            "title": title,
+            "reservations": int(res_by_svc.get(sid, 0)),
+            "revenue": round(float(rev_by_svc.get(sid, 0)), 2),
+            "favorites": int(fav_by_svc.get(sid, 0)),
+            "saved_not_booked": int(saved_by_svc.get(sid, 0)),
+        }
+        for sid, title in svc_rows
+    ]
+
+    rm = func.to_char(Reservation.created_at, "YYYY-MM")
+    res_by_month = dict(session.exec(
+        select(rm, func.count()).join(Service, Reservation.service_id == Service.id).where(owned).group_by(rm)
+    ).all())
+    pm = func.to_char(Payment.created_at, "YYYY-MM")
+    rev_by_month = dict(session.exec(
+        select(pm, func.coalesce(func.sum(Payment.net_amount), 0))
+        .join(Service, Payment.service_id == Service.id).join(Reservation, Payment.reservation_id == Reservation.id)
+        .where(owned, Payment.status == PaymentStatus.COMPLETED, Reservation.status.in_(counted))
+        .group_by(pm)
+    ).all())
+    by_month = [
+        {"month": m, "reservations": int(res_by_month.get(m, 0)), "revenue": round(float(rev_by_month.get(m, 0)), 2)}
+        for m in sorted(set(res_by_month) | set(rev_by_month))[-6:]
+    ]
+
+    cancelled_total = int(session.exec(
+        select(func.count()).select_from(Reservation).join(Service, Reservation.service_id == Service.id)
+        .where(owned, Reservation.status.in_(cancelled_values))
+    ).one() or 0)
+
     return {
         "provider_id": profile.id,
+        "rates": {
+            "completion": rate(reservations_completed, reservations_total),
+            "cancellation": rate(cancelled_total, reservations_total),
+        },
+        "by_service": by_service,
+        "by_month": by_month,
         "totals": {
             "services_published": services_published,
             "reservations_total": reservations_total,
