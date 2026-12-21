@@ -1,6 +1,9 @@
 from __future__ import annotations
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Dict
+
+from sqlmodel import select
 
 from schema.payments import (
     Payment,
@@ -107,3 +110,16 @@ def get_gateway_adapter(gateway: PaymentGateway | None) -> PaymentGatewayAdapter
     if gateway and gateway in _ADAPTERS:
         return _ADAPTERS[gateway]
     return _ADAPTERS[PaymentGateway.MERCADOPAGO]
+
+
+def refund_reservation_payment(session, reservation_id: int) -> bool:
+    """Mock refund: marks the completed payment of a reservation as refunded (no commit). True if one was refunded."""
+    payment = session.exec(
+        select(Payment).where(Payment.reservation_id == reservation_id, Payment.status == PaymentStatus.COMPLETED)
+    ).first()
+    if not payment:
+        return False
+    payment.status = PaymentStatus.REFUNDED
+    payment.updated_at = datetime.utcnow()
+    session.add(payment)
+    return True

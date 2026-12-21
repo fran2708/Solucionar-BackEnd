@@ -13,6 +13,12 @@ FINAL_STATUSES = {
     ReservationStatus.COMPLETED,
 }
 
+PROVIDER_STATUSES = {
+    ReservationStatus.CONFIRMED,
+    ReservationStatus.CANCELLED_BY_PROVIDER,
+    ReservationStatus.COMPLETED,
+}
+
 
 def check_status_change(
     current: ReservationStatus,
@@ -29,10 +35,15 @@ def check_status_change(
     if new == ReservationStatus.CANCELLED_BY_CLIENT:
         if not is_reservation_client:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el cliente puede cancelar esta reserva.")
-    elif new in (ReservationStatus.CANCELLED_BY_PROVIDER, ReservationStatus.COMPLETED):
+    elif new in PROVIDER_STATUSES:
         if not has_provider_action:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el proveedor puede realizar esta acción.")
         if not owns_service:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "No tienes permisos sobre esta reserva.")
+        # Aceptar solo desde pendiente; resolver solo desde confirmada.
+        if new == ReservationStatus.CONFIRMED and current != ReservationStatus.PENDING:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Solo se puede aceptar una reserva pendiente.")
+        if new == ReservationStatus.COMPLETED and current != ReservationStatus.CONFIRMED:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Primero hay que aceptar la reserva.")
     else:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Estado solicitado no soportado.")
