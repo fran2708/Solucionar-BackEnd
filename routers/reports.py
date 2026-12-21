@@ -9,6 +9,7 @@ from sqlalchemy import exists, func
 from sqlmodel import Session, SQLModel, select
 
 from database import get_session
+from core import income
 from core.permissions import require_action
 from core.report_rules import group_payments, last_months, payment_conversion, rate
 from schema.favorites import Favorite
@@ -75,7 +76,9 @@ def summary(session: SessionDep, current: CanView):
     total_services = session.exec(select(func.count()).select_from(Service)).one()
     total_reservations = session.exec(select(func.count()).select_from(Reservation)).one()
     total_commission = session.exec(
-        select(func.coalesce(func.sum(Payment.commission), 0)).where(Payment.status == PaymentStatus.COMPLETED)
+        select(func.coalesce(func.sum(Payment.commission), 0))
+        .select_from(Payment).join(Reservation, Payment.reservation_id == Reservation.id)
+        .where(income.released())  # la comisión cuenta cuando se libera el pago, no mientras está retenido
     ).one()
 
     by_status = session.exec(
@@ -84,10 +87,11 @@ def summary(session: SessionDep, current: CanView):
 
     month_res = func.to_char(Reservation.created_at, "YYYY-MM")
     res_by_month = dict(session.exec(select(month_res, func.count()).group_by(month_res)).all())
-    month_pay = func.to_char(Payment.created_at, "YYYY-MM")
+    month_pay = func.to_char(Reservation.reservation_datetime, "YYYY-MM")  # mes del servicio
     com_by_month = dict(session.exec(
         select(month_pay, func.coalesce(func.sum(Payment.commission), 0))
-        .where(Payment.status == PaymentStatus.COMPLETED)
+        .select_from(Payment).join(Reservation, Payment.reservation_id == Reservation.id)
+        .where(income.released())
         .group_by(month_pay)
     ).all())
     months = last_months(6)  # always 6 contiguous months, zeros where nothing happened

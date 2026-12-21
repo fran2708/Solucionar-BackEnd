@@ -175,7 +175,7 @@ def update_reservation_status(
     service = session.get(Service, reservation.service_id)
     if service:
         if new_status == ReservationStatus.CANCELLED_BY_CLIENT:
-            notify(session, service.provider_id, "reserva_estado", f"{current_user.full_name} canceló su reserva de “{service.title}”.", "/account")
+            notify(session, service.provider_id, "reserva_estado", f"{current_user.full_name} canceló su reserva de “{service.title}”." + ("" if refunded else " Como ya la habías aceptado, recibís el importe menos la comisión."), "/account")
             if refunded:
                 notify(session, reservation.client_id, "reserva_estado", f"Cancelaste tu reserva de “{service.title}” y se devolvió el pago.", "/account")
         elif new_status == ReservationStatus.CONFIRMED:

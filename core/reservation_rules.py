@@ -55,7 +55,8 @@ def refunds_payment(current: ReservationStatus, new: ReservationStatus) -> bool:
     """True if moving a reservation from `current` to `new` returns the payment.
 
     The provider's reject or cancel always refunds. The client's cancel refunds only while the
-    provider has not accepted yet (pending); after that the money stays.
+    provider has not accepted yet (pending); after that the money stays and is released to the
+    provider (see core/income.py).
     """
     if new == ReservationStatus.CANCELLED_BY_PROVIDER:
         return True
