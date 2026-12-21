@@ -11,9 +11,10 @@ from schema.providers import ProviderProfile
 from schema.services import Service
 from schema.reservations import Reservation, ReservationStatus
 from schema.reviews import ReservationReview
-from schema.payments import Payment, PaymentStatus
+from schema.payments import Payment
 from schema.favorites import Favorite
 from schema.groups import Group
+from core import income
 from core.report_rules import last_months, rate
 from core.enums import Role, CATEGORY_CHOICES, SERVICE_AREA_CHOICES
 
@@ -90,25 +91,24 @@ def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)],
         ).one() or 0
     )
 
-    # Ingresos: monto neto (sin comisión) de los pagos cobrados de sus servicios,
-    # sin contar las reservas canceladas.
-    revenue_total = float(
-        session.exec(
-            select(func.coalesce(func.sum(Payment.net_amount), 0))
-            .select_from(Payment)
-            .join(Service, Payment.service_id == Service.id)
-            .join(Reservation, Payment.reservation_id == Reservation.id)
-            .where(
-                Service.provider_id == current_user.id,
-                Payment.status == PaymentStatus.COMPLETED,
-                Reservation.status.in_([ReservationStatus.PENDING.value, ReservationStatus.CONFIRMED.value, ReservationStatus.COMPLETED.value]),
-            )
-        ).one()
-    )
+    # Ingresos: monto neto (sin comisión) de los pagos ya liberados: trabajo completado, o reserva
+    # aceptada que el cliente canceló (el pago no se devuelve). Retenido: pagado pero todavía sin liberar.
+    def net_sum(condition):
+        return float(
+            session.exec(
+                select(func.coalesce(func.sum(Payment.net_amount), 0))
+                .select_from(Payment)
+                .join(Service, Payment.service_id == Service.id)
+                .join(Reservation, Payment.reservation_id == Reservation.id)
+                .where(Service.provider_id == current_user.id, condition)
+            ).one()
+        )
+
+    revenue_total = net_sum(income.released())
+    held_total = net_sum(income.held())
 
     # Desglose por servicio y por mes: una consulta agrupada por indicador, no por fila.
     owned = Service.provider_id == current_user.id
-    counted = [ReservationStatus.PENDING.value, ReservationStatus.CONFIRMED.value, ReservationStatus.COMPLETED.value]
     cancelled_values = [ReservationStatus.CANCELLED_BY_CLIENT.value, ReservationStatus.CANCELLED_BY_PROVIDER.value]
 
     svc_rows = session.exec(select(Service.id, Service.title).where(owned, Service.active == True)).all()  # noqa: E712
@@ -119,7 +119,7 @@ def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)],
     rev_by_svc = dict(session.exec(
         select(Payment.service_id, func.coalesce(func.sum(Payment.net_amount), 0))
         .join(Service, Payment.service_id == Service.id).join(Reservation, Payment.reservation_id == Reservation.id)
-        .where(owned, Payment.status == PaymentStatus.COMPLETED, Reservation.status.in_(counted))
+        .where(owned, income.released())
         .group_by(Payment.service_id)
     ).all())
     fav_by_svc = dict(session.exec(
@@ -147,11 +147,11 @@ def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)],
     res_by_month = dict(session.exec(
         select(rm, func.count()).join(Service, Reservation.service_id == Service.id).where(owned).group_by(rm)
     ).all())
-    pm = func.to_char(Payment.created_at, "YYYY-MM")
+    pm = func.to_char(Reservation.reservation_datetime, "YYYY-MM")  # mes del servicio
     rev_by_month = dict(session.exec(
         select(pm, func.coalesce(func.sum(Payment.net_amount), 0))
         .join(Service, Payment.service_id == Service.id).join(Reservation, Payment.reservation_id == Reservation.id)
-        .where(owned, Payment.status == PaymentStatus.COMPLETED, Reservation.status.in_(counted))
+        .where(owned, income.released())
         .group_by(pm)
     ).all())
     by_month = [
@@ -184,6 +184,7 @@ def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)],
         },
         "revenue": {
             "total": round(revenue_total, 2),
+            "held": round(held_total, 2),
             "currency": "ARS",
         }
     }
