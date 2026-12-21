@@ -49,3 +49,14 @@ def check_status_change(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Primero hay que aceptar la reserva.")
     else:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Estado solicitado no soportado.")
+
+
+def refunds_payment(current: ReservationStatus, new: ReservationStatus) -> bool:
+    """True if moving a reservation from `current` to `new` returns the payment.
+
+    The provider's reject or cancel always refunds. The client's cancel refunds only while the
+    provider has not accepted yet (pending); after that the money stays.
+    """
+    if new == ReservationStatus.CANCELLED_BY_PROVIDER:
+        return True
+    return new == ReservationStatus.CANCELLED_BY_CLIENT and current == ReservationStatus.PENDING

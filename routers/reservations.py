@@ -16,7 +16,7 @@ from schema.services import Service
 from schema.users import User
 from core.audit import log_event
 from core.notifications import notify
-from core.reservation_rules import PROVIDER_ACTIONS, check_status_change
+from core.reservation_rules import PROVIDER_ACTIONS, check_status_change, refunds_payment
 from core.payment_gateways import refund_reservation_payment
 from core.permissions import user_has_action
 from routers.auth import get_current_user
@@ -161,8 +161,10 @@ def update_reservation_status(
     reservation.status = new_status
     refunded = False
     if new_status == ReservationStatus.CANCELLED_BY_PROVIDER:
-        # Rechazo (desde pendiente) o cancelación del proveedor: se devuelve el cobro en la misma transacción.
         reservation.rejection_reason = (payload.reason or "").strip() or None
+    if refunds_payment(old_status, new_status):
+        # Rechazo o cancelación del proveedor, o cancelación del cliente antes de que el proveedor acepte:
+        # se devuelve el cobro en la misma transacción.
         refunded = refund_reservation_payment(session, reservation.id)
     session.add(reservation)
     session.commit()
@@ -174,6 +176,8 @@ def update_reservation_status(
     if service:
         if new_status == ReservationStatus.CANCELLED_BY_CLIENT:
             notify(session, service.provider_id, "reserva_estado", f"{current_user.full_name} canceló su reserva de “{service.title}”.", "/account")
+            if refunded:
+                notify(session, reservation.client_id, "reserva_estado", f"Cancelaste tu reserva de “{service.title}” y se devolvió el pago.", "/account")
         elif new_status == ReservationStatus.CONFIRMED:
             notify(session, reservation.client_id, "reserva_estado", f"El proveedor aceptó tu reserva de “{service.title}”.", "/account")
         elif new_status == ReservationStatus.CANCELLED_BY_PROVIDER:

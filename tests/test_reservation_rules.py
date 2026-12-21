@@ -9,7 +9,7 @@ import itertools
 import pytest
 from fastapi import HTTPException
 
-from core.reservation_rules import check_status_change
+from core.reservation_rules import check_status_change, refunds_payment
 from schema.reservations import ReservationStatus as S
 
 P, CONF, CBC, CBP, DONE = S.PENDING, S.CONFIRMED, S.CANCELLED_BY_CLIENT, S.CANCELLED_BY_PROVIDER, S.COMPLETED
@@ -122,3 +122,17 @@ def test_cada_operacion_exige_su_propia_accion(current, new, permiso):
     for otra, estados in por_accion.items():
         if otra != permiso:
             assert error_of(current, new, owner=True, allowed=estados)[0] == 403
+
+
+# ---------------- Reembolso ----------------
+
+@pytest.mark.parametrize("current,new,esperado", [
+    (P, CBP, True),      # el proveedor rechaza
+    (CONF, CBP, True),   # el proveedor cancela una reserva aceptada
+    (P, CBC, True),      # el cliente cancela antes de que el proveedor acepte
+    (CONF, CBC, False),  # el cliente cancela una reserva ya aceptada: no se devuelve
+    (P, CONF, False),
+    (CONF, DONE, False),
+])
+def test_reembolso_segun_quien_cancela_y_cuando(current, new, esperado):
+    assert refunds_payment(current, new) is esperado
