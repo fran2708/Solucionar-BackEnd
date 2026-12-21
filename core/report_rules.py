@@ -1,4 +1,5 @@
 """Pure helpers for the report indicators (no database access)."""
+from datetime import date
 
 # Payment statuses grouped for the conversion indicator.
 PAID = ("completed", "refunded")        # the client did pay (a refund came after paying)
@@ -26,3 +27,10 @@ def group_payments(by_status: dict[str, int]) -> dict[str, int]:
 def payment_conversion(by_status: dict[str, int]) -> float:
     """Share of started payments that were paid (completed or later refunded)."""
     return rate(sum(by_status.get(n, 0) for n in PAID), sum(by_status.values()))
+
+
+def last_months(n: int, today: date | None = None) -> list[str]:
+    """The n calendar months ending at `today`'s month, oldest first, as 'YYYY-MM'."""
+    today = today or date.today()
+    index = today.year * 12 + today.month - 1
+    return [f"{(i) // 12:04d}-{(i) % 12 + 1:02d}" for i in range(index - n + 1, index + 1)]

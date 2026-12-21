@@ -1,5 +1,7 @@
 """Pruebas de unidad de core.report_rules."""
-from core.report_rules import group_payments, payment_conversion, rate
+from datetime import date
+
+from core.report_rules import group_payments, last_months, payment_conversion, rate
 
 
 def test_rate_with_no_data_is_zero():
@@ -21,3 +23,11 @@ def test_conversion_counts_refunded_as_paid():
 
 def test_conversion_with_no_payments():
     assert payment_conversion({}) == 0.0
+
+
+def test_last_months_fills_the_window_oldest_first():
+    assert last_months(3, date(2026, 12, 21)) == ["2026-10", "2026-11", "2026-12"]
+
+
+def test_last_months_crosses_the_year():
+    assert last_months(4, date(2026, 2, 1)) == ["2025-11", "2025-12", "2026-01", "2026-02"]

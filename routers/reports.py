@@ -10,7 +10,7 @@ from sqlmodel import Session, SQLModel, select
 
 from database import get_session
 from core.permissions import require_action
-from core.report_rules import group_payments, payment_conversion, rate
+from core.report_rules import group_payments, last_months, payment_conversion, rate
 from schema.favorites import Favorite
 from schema.payments import Payment, PaymentStatus
 from schema.providers import ProviderProfile
@@ -90,7 +90,7 @@ def summary(session: SessionDep, current: CanView):
         .where(Payment.status == PaymentStatus.COMPLETED)
         .group_by(month_pay)
     ).all())
-    months = sorted(set(res_by_month) | set(com_by_month))[-6:]
+    months = last_months(6)  # always 6 contiguous months, zeros where nothing happened
 
     top = session.exec(
         select(Service.title, func.count(Reservation.id).label("n"))
@@ -127,10 +127,10 @@ def summary(session: SessionDep, current: CanView):
     ).all())
     top_categories = sorted(res_by_cat, key=lambda c: (-res_by_cat[c], c))[:5]
 
-    def per_month(col, *where):
+    def per_month(col):
         m = func.to_char(col, "YYYY-MM")
-        rows = session.exec(select(m, func.count()).where(*where).group_by(m).order_by(m.desc()).limit(6)).all()
-        return [MonthCount(month=mm, count=n) for mm, n in sorted(rows)]
+        found = dict(session.exec(select(m, func.count()).group_by(m)).all())
+        return [MonthCount(month=mm, count=found.get(mm, 0)) for mm in last_months(6)]
 
     first_service = (
         select(Service.provider_id, func.min(Service.created_at).label("first"))
@@ -138,9 +138,7 @@ def summary(session: SessionDep, current: CanView):
         .group_by(Service.provider_id).subquery()
     )
     pm = func.to_char(first_service.c.first, "YYYY-MM")
-    new_providers = sorted(session.exec(
-        select(pm, func.count()).group_by(pm).order_by(pm.desc()).limit(6)
-    ).all())
+    new_providers = dict(session.exec(select(pm, func.count()).group_by(pm)).all())
 
     # Servicios activos sin ninguna reserva (con cuántos favoritos tienen).
     no_booking = ~exists().where(Reservation.service_id == Service.id)
@@ -189,7 +187,7 @@ def summary(session: SessionDep, current: CanView):
             CategoryItem(label=c, reservations=res_by_cat[c], revenue=float(rev_by_cat.get(c, 0))) for c in top_categories
         ],
         new_users_by_month=per_month(User.created_at),
-        new_providers_by_month=[MonthCount(month=m, count=n) for m, n in new_providers],
+        new_providers_by_month=[MonthCount(month=m, count=new_providers.get(m, 0)) for m in last_months(6)],
         unbooked_services_total=unbooked_total,
         unbooked_services=[CountItem(label=t, count=n) for t, n in unbooked],
         saved_never_booked_total=saved_total,

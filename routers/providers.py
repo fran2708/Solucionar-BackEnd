@@ -14,7 +14,7 @@ from schema.reviews import ReservationReview
 from schema.payments import Payment, PaymentStatus
 from schema.favorites import Favorite
 from schema.groups import Group
-from core.report_rules import rate
+from core.report_rules import last_months, rate
 from core.enums import Role, CATEGORY_CHOICES, SERVICE_AREA_CHOICES
 
 router = APIRouter(prefix="/providers", tags=["providers"])
@@ -156,7 +156,7 @@ def provider_dashboard(current_user: Annotated[User, Depends(get_current_user)],
     ).all())
     by_month = [
         {"month": m, "reservations": int(res_by_month.get(m, 0)), "revenue": round(float(rev_by_month.get(m, 0)), 2)}
-        for m in sorted(set(res_by_month) | set(rev_by_month))[-6:]
+        for m in last_months(6)
     ]
 
     cancelled_total = int(session.exec(
