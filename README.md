@@ -186,7 +186,7 @@ Si la base de datos no responde, `/auth/login` devuelve `503`.
 |---|---|---|---|
 | `GET` | `/providers/me` | Perfil de proveedor del usuario | Sí |
 | `PUT` | `/providers/me` | Crear o actualizar perfil de proveedor (valida CUIT) | Sí |
-| `GET` | `/providers/me/dashboard` | Dashboard del proveedor: servicios, reservas, calificación e ingresos netos (monto menos comisión de los pagos ya liberados: trabajo completado o reserva aceptada que canceló el cliente) y monto retenido (pagado, todavía sin liberar), tasas de cumplimiento y cancelación, desglose por servicio (reservas, ingresos, favoritos, guardados sin reservar) y por mes (últimos 6, según la fecha del servicio) | Sí |
+| `GET` | `/providers/me/dashboard` | Dashboard del proveedor: servicios, reservas, calificación e ingresos netos (monto menos comisión de los pagos ya liberados: trabajo completado o reserva aceptada que canceló el cliente) y monto retenido (pagado, todavía sin liberar), tasas de cumplimiento y cancelación, desglose por servicio (reservas, ingresos, favoritos, guardados sin reservar) y por mes (últimos 6, según la fecha del servicio; un ingreso cuyo servicio cae fuera de esa ventana cuenta en el total pero no en el gráfico) | Sí |
 | `GET` | `/providers/me/status` | Estado de onboarding del proveedor | Sí |
 
 ### Servicios (`/services`)
@@ -283,7 +283,7 @@ Se generan dentro de la plataforma (sin correo) cuando: se crea una reserva (avi
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
 | `GET` | `/audit/?action=&user_email=&entity=&entity_id=&limit=` | Eventos registrados (más recientes primero, máximo 500); con `entity` (`servicio`, `reserva`, `usuario` o `categoria`) y `entity_id` devuelve el historial de ese elemento | `auditoria:ver` |
-| `GET` | `/reports/summary` | Totales, reservas por estado y por mes, comisiones (solo pagos liberados, por mes del servicio), servicios más reservados, tasas de cumplimiento y cancelación, pagos por situación y conversión, categorías con más reservas, usuarios y proveedores nuevos por mes, servicios sin reservas y favoritos guardados sin reservar (solo cuentas, nunca quién) | `reportes:ver` |
+| `GET` | `/reports/summary` | Totales, reservas por estado y por mes, comisiones (solo pagos liberados, por mes del servicio; el "Cobrado" por categoría suma todo lo cobrado, retenido incluido), servicios más reservados, tasas de cumplimiento y cancelación, pagos por situación y conversión, categorías con más reservas, usuarios y proveedores nuevos por mes, servicios sin reservas y favoritos guardados sin reservar (solo cuentas, nunca quién) | `reportes:ver` |
 
 La tabla `audit_log` registra inicio y cierre de sesión, intentos fallidos, registro, cambio de contraseña, cambios de estado de reservas y operaciones de administración de grupos y usuarios (acciones con formato `modulo.evento`, por ejemplo `auth.login`).
 
