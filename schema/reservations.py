@@ -47,6 +47,7 @@ class Reservation(ReservationBase, table=True):
         ),
     )
     created_at: datetime | None = Field(default_factory=datetime.utcnow)
+    rejection_reason: str | None = Field(default=None, max_length=300)
 
     # Relationships
     client: Annotated["User", Relationship(back_populates="reservations")] | None = Relationship(
@@ -72,6 +73,7 @@ class ReservationPublic(ReservationBase):
     client_id: int
     status: ReservationStatus
     created_at: datetime
+    rejection_reason: str | None = None
     review: ReservationReviewPublic | None = None
 
     model_config = ConfigDict(from_attributes=True)
@@ -79,3 +81,4 @@ class ReservationPublic(ReservationBase):
 
 class ReservationStatusUpdate(SQLModel):
     status: ReservationStatus
+    reason: str | None = Field(default=None, max_length=300)  # solo se guarda cuando el proveedor rechaza o cancela

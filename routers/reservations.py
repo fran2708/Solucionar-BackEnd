@@ -16,7 +16,8 @@ from schema.services import Service
 from schema.users import User
 from core.audit import log_event
 from core.notifications import notify
-from core.reservation_rules import check_status_change
+from core.reservation_rules import PROVIDER_STATUSES, check_status_change
+from core.payment_gateways import refund_reservation_payment
 from core.permissions import user_has_action
 from routers.auth import get_current_user
 
@@ -143,7 +144,7 @@ def update_reservation_status(
     new_status = payload.status
     has_provider_action = user_has_action(current_user, "reservations:gestionar_como_proveedor")
     owns_service = False
-    if has_provider_action and new_status in (ReservationStatus.CANCELLED_BY_PROVIDER, ReservationStatus.COMPLETED):
+    if has_provider_action and new_status in PROVIDER_STATUSES:
         service = session.get(Service, reservation.service_id)
         owns_service = bool(service and service.provider_id == current_user.id)
     check_status_change(
@@ -156,17 +157,26 @@ def update_reservation_status(
 
     old_status = reservation.status
     reservation.status = new_status
+    refunded = False
+    if new_status == ReservationStatus.CANCELLED_BY_PROVIDER:
+        # Rechazo (desde pendiente) o cancelación del proveedor: se devuelve el cobro en la misma transacción.
+        reservation.rejection_reason = (payload.reason or "").strip() or None
+        refunded = refund_reservation_payment(session, reservation.id)
     session.add(reservation)
     session.commit()
     session.refresh(reservation)
-    log_event(session, "reservas.cambiar_estado", user=current_user, detail=f"reserva {reservation.id} -> {new_status.value}",
+    log_event(session, "reservas.cambiar_estado", user=current_user,
+              detail=f"reserva {reservation.id} -> {new_status.value}" + (" (pago reembolsado)" if refunded else ""),
               entity="reserva", entity_id=reservation.id, old={"status": old_status.value}, new={"status": new_status.value})
     service = session.get(Service, reservation.service_id)
     if service:
         if new_status == ReservationStatus.CANCELLED_BY_CLIENT:
             notify(session, service.provider_id, "reserva_estado", f"{current_user.full_name} canceló su reserva de “{service.title}”.", "/account")
+        elif new_status == ReservationStatus.CONFIRMED:
+            notify(session, reservation.client_id, "reserva_estado", f"El proveedor aceptó tu reserva de “{service.title}”.", "/account")
         elif new_status == ReservationStatus.CANCELLED_BY_PROVIDER:
-            notify(session, reservation.client_id, "reserva_estado", f"El proveedor canceló tu reserva de “{service.title}”.", "/account")
+            why = f" Motivo: {reservation.rejection_reason}" if reservation.rejection_reason else ""
+            notify(session, reservation.client_id, "reserva_estado", f"El proveedor canceló tu reserva de “{service.title}” y se devolvió el pago.{why}", "/account")
         elif new_status == ReservationStatus.COMPLETED:
             notify(session, reservation.client_id, "reserva_estado", f"Tu reserva de “{service.title}” fue resuelta. Ya podés dejar una reseña.", "/account")
     session.refresh(reservation)  # log_event y notify hacen commit y expiran el objeto

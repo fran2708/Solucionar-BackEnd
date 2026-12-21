@@ -147,7 +147,7 @@ pip install -r requirements-dev.txt
 python -m pytest tests -q
 ```
 
-- `tests/test_reservation_rules.py`: regla de cambio de estado de una reserva (`core/reservation_rules.py`). Caja blanca: un caso por cada camino básico (complejidad ciclomática 7). Caja negra: tabla completa de transiciones y combinaciones de actor.
+- `tests/test_reservation_rules.py`: regla de cambio de estado de una reserva (`core/reservation_rules.py`). Caja blanca: un caso por cada camino básico (complejidad ciclomática 9). Caja negra: tabla completa de transiciones y combinaciones de actor.
 
 Las pruebas de punta a punta están en el repositorio Frontend (`e2e/`).
 
@@ -213,9 +213,9 @@ Si la base de datos no responde, `/auth/login` devuelve `503`.
 | `POST` | `/reservations` | Deshabilitado: responde 400. Las reservas se crean al completar el pago (ver Pagos) | Sí |
 | `GET` | `/reservations/my-reservations` | Reservas del usuario autenticado | Sí |
 | `GET` | `/reservations/provider-reservations` | Reservas recibidas por el proveedor | Sí |
-| `PATCH` | `/reservations/{id}/status` | El cliente cancela (`cancelled_by_client`); el proveedor cancela (`cancelled_by_provider`) o completa (`completed`) | Sí |
+| `PATCH` | `/reservations/{id}/status` | El cliente cancela (`cancelled_by_client`); el proveedor acepta (`confirmed`, solo desde `pending`), rechaza o cancela (`cancelled_by_provider`, con `reason` opcional, y devuelve el pago) o completa (`completed`, solo desde `confirmed`) | Sí |
 
-Una reserva nace en `pending` cuando se completa su pago. No hay paso de confirmación: el proveedor la completa o la cancela, y los estados `completed` y cancelada son finales (no admiten más cambios).
+Una reserva nace en `pending` cuando se completa su pago. El proveedor la acepta (`confirmed`) o la rechaza; una reserva aceptada se puede completar o cancelar. Al rechazar o cancelar el proveedor, el pago pasa a `refunded` (simulado) y el motivo opcional queda en `rejection_reason`, visible para el cliente. Si cancela el cliente no se devuelve el pago (por ahora). `completed` y las canceladas son finales (no admiten más cambios).
 
 ### Reseñas (`/reviews`)
 
@@ -275,7 +275,7 @@ El proveedor ve solo la cantidad de favoritos de sus servicios activos (`totals.
 | `POST` | `/notifications/{id}/read` | Marcar una notificación como leída | Sí |
 | `POST` | `/notifications/read-all` | Marcar todas como leídas | Sí |
 
-Se generan dentro de la plataforma (sin correo) cuando: se crea una reserva (aviso al proveedor), una reserva se cancela o se resuelve (aviso a la otra parte), se deja una reseña (aviso al proveedor) y el proveedor responde una reseña (aviso al cliente).
+Se generan dentro de la plataforma (sin correo) cuando: se crea una reserva (aviso al proveedor), una reserva se acepta, se cancela o se resuelve (aviso a la otra parte), se deja una reseña (aviso al proveedor) y el proveedor responde una reseña (aviso al cliente).
 
 ### Auditoría y reportes — solo admin
 
