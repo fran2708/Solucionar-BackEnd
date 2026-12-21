@@ -15,8 +15,13 @@ from schema.reservations import ReservationStatus as S
 P, CONF, CBC, CBP, DONE = S.PENDING, S.CONFIRMED, S.CANCELLED_BY_CLIENT, S.CANCELLED_BY_PROVIDER, S.COMPLETED
 
 
-def call(current, new, client=False, action=False, owner=False):
-    check_status_change(current, new, is_reservation_client=client, has_provider_action=action, owns_service=owner)
+PROVIDER_ALL = {CONF, CBP, DONE}  # a provider holding the three actions: aceptar, rechazar, finalizar
+
+
+def call(current, new, client=False, action=False, owner=False, allowed=None):
+    """`action=True` means the actor holds every provider action; `allowed` sets them one by one."""
+    allowed = allowed if allowed is not None else (PROVIDER_ALL if action else set())
+    check_status_change(current, new, is_reservation_client=client, allowed_provider_statuses=allowed, owns_service=owner)
 
 
 def error_of(*args, **kwargs):
@@ -101,3 +106,19 @@ def test_proveedor_resuelve_una_reserva_aceptada():
     call(CONF, DONE, action=True, owner=True)
     assert error_of(CONF, DONE, client=True, action=False, owner=False)[0] == 403
     assert error_of(CONF, DONE, action=True, owner=False)[0] == 403
+
+
+# ---------------- Una acción por operación ----------------
+
+@pytest.mark.parametrize("current,new,permiso", [
+    (P, CONF, "aceptar"),
+    (P, CBP, "rechazar"),
+    (CONF, CBP, "rechazar"),
+    (CONF, DONE, "finalizar"),
+])
+def test_cada_operacion_exige_su_propia_accion(current, new, permiso):
+    por_accion = {"aceptar": {CONF}, "rechazar": {CBP}, "finalizar": {DONE}}
+    call(current, new, owner=True, allowed=por_accion[permiso])
+    for otra, estados in por_accion.items():
+        if otra != permiso:
+            assert error_of(current, new, owner=True, allowed=estados)[0] == 403

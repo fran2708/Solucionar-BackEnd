@@ -17,11 +17,13 @@ from schema.auth import UserProfilePublic, UserProfileUpdate, UserAdminPublic, A
 
 router = APIRouter(prefix="/users", tags=["users"])
 
-AdminUser = Annotated[User, Depends(require_action("usuarios:administrar_permisos"))]
+CanView = Annotated[User, Depends(require_action("usuarios:ver"))]
+CanEdit = Annotated[User, Depends(require_action("usuarios:editar"))]
+CanResetPassword = Annotated[User, Depends(require_action("usuarios:resetear_clave"))]
 
 
 @router.get("/", response_model=List[UserAdminPublic])
-def list_users(session: SessionDep, current: AdminUser):
+def list_users(session: SessionDep, current: CanView):
     # Load groups and their actions in 3 queries total instead of one query per user.
     stmt = select(User).options(selectinload(User.groups).selectinload(Group.actions))
     return session.exec(stmt).all()
@@ -89,7 +91,7 @@ def get_my_history(current_user: Annotated[User, Depends(get_current_user)]):
 
 
 @router.put("/{user_id}", response_model=UserAdminPublic)
-def admin_update_user(user_id: int, payload: AdminUserUpdate, session: SessionDep, current: AdminUser):
+def admin_update_user(user_id: int, payload: AdminUserUpdate, session: SessionDep, current: CanEdit):
     user = session.get(User, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
@@ -122,7 +124,7 @@ def admin_update_user(user_id: int, payload: AdminUserUpdate, session: SessionDe
 
 
 @router.post("/{user_id}/reset-password")
-def admin_reset_password(user_id: int, session: SessionDep, current: AdminUser):
+def admin_reset_password(user_id: int, session: SessionDep, current: CanResetPassword):
     """Genera una contraseña temporal, que se muestra una sola vez al administrador."""
     user = session.get(User, user_id)
     if not user:

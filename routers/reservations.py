@@ -16,7 +16,7 @@ from schema.services import Service
 from schema.users import User
 from core.audit import log_event
 from core.notifications import notify
-from core.reservation_rules import PROVIDER_STATUSES, check_status_change
+from core.reservation_rules import PROVIDER_ACTIONS, check_status_change
 from core.payment_gateways import refund_reservation_payment
 from core.permissions import user_has_action
 from routers.auth import get_current_user
@@ -91,7 +91,7 @@ def get_provider_reservations(session: SessionDep, current_user: CurrentUser):
     """
     Obtiene todas las reservas para los servicios ofrecidos por el usuario actual (como proveedor).
     """
-    if not user_has_action(current_user, "reservations:gestionar_como_proveedor"):
+    if not user_has_action(current_user, "reservas:ver_como_proveedor"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="No eres un proveedor.",
@@ -142,16 +142,18 @@ def update_reservation_status(
         )
 
     new_status = payload.status
-    has_provider_action = user_has_action(current_user, "reservations:gestionar_como_proveedor")
+    allowed_provider_statuses = {
+        s for s, action in PROVIDER_ACTIONS.items() if user_has_action(current_user, action)
+    }
     owns_service = False
-    if has_provider_action and new_status in PROVIDER_STATUSES:
+    if new_status in allowed_provider_statuses:
         service = session.get(Service, reservation.service_id)
         owns_service = bool(service and service.provider_id == current_user.id)
     check_status_change(
         reservation.status,
         new_status,
         is_reservation_client=reservation.client_id == current_user.id,
-        has_provider_action=has_provider_action,
+        allowed_provider_statuses=allowed_provider_statuses,
         owns_service=owns_service,
     )
 

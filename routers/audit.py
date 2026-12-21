@@ -1,5 +1,5 @@
 # ------------------------------------------------------------
-# Consulta de auditoría. Solo ADMIN (acción usuarios:administrar_permisos).
+# Consulta de auditoría. Requiere la acción auditoria:ver.
 # ------------------------------------------------------------
 from __future__ import annotations
 from typing import Annotated, List
@@ -14,13 +14,13 @@ from schema.users import User
 router = APIRouter(prefix="/audit", tags=["audit"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
-AdminUser = Annotated[User, Depends(require_action("usuarios:administrar_permisos"))]
+CanView = Annotated[User, Depends(require_action("auditoria:ver"))]
 
 
 @router.get("/", response_model=List[AuditLogPublic])
 def list_audit(
     session: SessionDep,
-    current: AdminUser,
+    current: CanView,
     action: str | None = None,
     user_email: str | None = None,
     entity: str | None = None,

@@ -175,9 +175,9 @@ Si la base de datos no responde, `/auth/login` devuelve `503`.
 | `GET` | `/users/me/profile` | Perfil del usuario autenticado | Sí |
 | `PUT` | `/users/me/profile` | Editar perfil | Sí |
 | `GET` | `/users/me/history` | Historial del usuario | Sí |
-| `GET` | `/users` | Listado de usuarios | Admin |
-| `PUT` | `/users/{id}` | Editar los datos de un usuario (nombre, email, teléfono, provincia, ciudad y documento); solo se actualizan los campos enviados y el cambio se audita con valores anteriores y nuevos | Admin |
-| `POST` | `/users/{id}/reset-password` | Generar una contraseña temporal (se devuelve una sola vez y no se guarda en la auditoría) y avisar al usuario; no aplica a la propia cuenta | Admin |
+| `GET` | `/users` | Listado de usuarios | `usuarios:ver` |
+| `PUT` | `/users/{id}` | Editar los datos de un usuario (nombre, email, teléfono, provincia, ciudad y documento); solo se actualizan los campos enviados y el cambio se audita con valores anteriores y nuevos | `usuarios:editar` |
+| `POST` | `/users/{id}/reset-password` | Generar una contraseña temporal (se devuelve una sola vez y no se guarda en la auditoría) y avisar al usuario; no aplica a la propia cuenta | `usuarios:resetear_clave` |
 
 ### Proveedores (`/providers`)
 
@@ -212,8 +212,8 @@ Si la base de datos no responde, `/auth/login` devuelve `503`.
 |---|---|---|---|
 | `POST` | `/reservations` | Deshabilitado: responde 400. Las reservas se crean al completar el pago (ver Pagos) | Sí |
 | `GET` | `/reservations/my-reservations` | Reservas del usuario autenticado | Sí |
-| `GET` | `/reservations/provider-reservations` | Reservas recibidas por el proveedor | Sí |
-| `PATCH` | `/reservations/{id}/status` | El cliente cancela (`cancelled_by_client`); el proveedor acepta (`confirmed`, solo desde `pending`), rechaza o cancela (`cancelled_by_provider`, con `reason` opcional, y devuelve el pago) o completa (`completed`, solo desde `confirmed`) | Sí |
+| `GET` | `/reservations/provider-reservations` | Reservas recibidas por el proveedor | `reservas:ver_como_proveedor` |
+| `PATCH` | `/reservations/{id}/status` | El cliente cancela (`cancelled_by_client`); el proveedor acepta (`confirmed`, solo desde `pending`), rechaza o cancela (`cancelled_by_provider`, con `reason` opcional, y devuelve el pago) o completa (`completed`, solo desde `confirmed`) | `reservas:aceptar` / `reservas:rechazar` / `reservas:finalizar` |
 
 Una reserva nace en `pending` cuando se completa su pago. El proveedor la acepta (`confirmed`) o la rechaza; una reserva aceptada se puede completar o cancelar. Al rechazar o cancelar el proveedor, el pago pasa a `refunded` (simulado) y el motivo opcional queda en `rejection_reason`, visible para el cliente. Si cancela el cliente no se devuelve el pago (por ahora). `completed` y las canceladas son finales (no admiten más cambios).
 
@@ -222,7 +222,7 @@ Una reserva nace en `pending` cuando se completa su pago. El proveedor la acepta
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
 | `POST` | `/reviews` | Crear reseña de una reserva | Sí |
-| `POST` | `/reviews/{id}/reply` | Responder una reseña (solo el proveedor del servicio; una respuesta por reseña, hasta 1000 caracteres) | Sí |
+| `POST` | `/reviews/{id}/reply` | Responder una reseña (solo el proveedor del servicio; una respuesta por reseña, hasta 1000 caracteres) | `resenas:responder` |
 | `GET` | `/reviews/service/{service_id}` | Reseñas de un servicio | No |
 | `GET` | `/reviews/my` | Reseñas del usuario autenticado | Sí |
 | `GET` | `/reviews/summary?service_ids=...` | Resumen de calificaciones por servicio | No |
@@ -243,15 +243,15 @@ Una reserva nace en `pending` cuando se completa su pago. El proveedor la acepta
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `GET` / `POST` | `/groups` | Listar / crear grupos | Admin |
-| `PUT` / `DELETE` | `/groups/{group_id}` | Modificar / eliminar un grupo (los grupos `USER`, `PROVIDER` y `ADMIN` no se renombran, desactivan ni eliminan; un grupo con usuarios asignados no se elimina) | Admin |
-| `GET` / `POST` | `/groups/actions` | Listar / crear acciones | Admin |
-| `POST` / `DELETE` | `/groups/{group_id}/acciones/{action_id}` | Asignar / revocar acción a un grupo | Admin |
-| `POST` / `DELETE` | `/groups/users/{user_id}/grupos/{group_id}` | Agregar / quitar usuario de un grupo | Admin |
-| `POST` | `/groups/users/{user_id}/bloquear` | Bloquear usuario | Admin |
-| `POST` | `/groups/users/{user_id}/desbloquear` | Desbloquear usuario | Admin |
+| `GET` / `POST` | `/groups` | Listar (también con `grupos:asignar_usuarios`) / crear grupos | `grupos:administrar` |
+| `PUT` / `DELETE` | `/groups/{group_id}` | Modificar / eliminar un grupo (los grupos `USER`, `PROVIDER` y `ADMIN` no se renombran, desactivan ni eliminan; un grupo con usuarios asignados no se elimina) | `grupos:administrar` |
+| `GET` / `POST` | `/groups/actions` | Listar / crear acciones | `grupos:administrar` |
+| `POST` / `DELETE` | `/groups/{group_id}/acciones/{action_id}` | Asignar / revocar acción a un grupo | `grupos:administrar` |
+| `POST` / `DELETE` | `/groups/users/{user_id}/grupos/{group_id}` | Agregar / quitar usuario de un grupo | `grupos:asignar_usuarios` |
+| `POST` | `/groups/users/{user_id}/bloquear` | Bloquear usuario | `usuarios:bloquear` |
+| `POST` | `/groups/users/{user_id}/desbloquear` | Desbloquear usuario | `usuarios:bloquear` |
 
-Admin = requiere la acción `usuarios:administrar_permisos`.
+Cada fila de arriba que nombra una acción exige esa acción (`require_action`); no hay acciones "paraguas". Las acciones de administración son `admin:acceder` (menú y rutas del panel), `usuarios:ver|editar|resetear_clave|bloquear`, `grupos:administrar|asignar_usuarios`, `auditoria:ver` y `reportes:ver`. Para las reservas, aceptar (`confirmed`), rechazar o cancelar como proveedor (`cancelled_by_provider`) y completar (`completed`) usan una acción cada una, y además el proveedor debe ser el dueño del servicio. Editar, eliminar, cargar imágenes y cargar horarios de servicios ajenos usan `servicios:editar_cualquiera`, `eliminar_cualquiera`, `imagenes_cualquiera` y `horarios_cualquiera`. La migración `o1_atomize_permissions` reemplazó las acciones `usuarios:administrar_permisos` y `reservations:gestionar_como_proveedor` y repartió las nuevas entre los grupos que las tenían.
 
 ### Favoritos (`/favorites`)
 
@@ -281,8 +281,8 @@ Se generan dentro de la plataforma (sin correo) cuando: se crea una reserva (avi
 
 | Método | Endpoint | Descripción | Auth |
 |---|---|---|---|
-| `GET` | `/audit/?action=&user_email=&entity=&entity_id=&limit=` | Eventos registrados (más recientes primero, máximo 500); con `entity` (`servicio`, `reserva`, `usuario` o `categoria`) y `entity_id` devuelve el historial de ese elemento | Admin |
-| `GET` | `/reports/summary` | Totales, reservas por estado y por mes, comisiones y servicios más reservados | Admin |
+| `GET` | `/audit/?action=&user_email=&entity=&entity_id=&limit=` | Eventos registrados (más recientes primero, máximo 500); con `entity` (`servicio`, `reserva`, `usuario` o `categoria`) y `entity_id` devuelve el historial de ese elemento | `auditoria:ver` |
+| `GET` | `/reports/summary` | Totales, reservas por estado y por mes, comisiones y servicios más reservados | `reportes:ver` |
 
 La tabla `audit_log` registra inicio y cierre de sesión, intentos fallidos, registro, cambio de contraseña, cambios de estado de reservas y operaciones de administración de grupos y usuarios (acciones con formato `modulo.evento`, por ejemplo `auth.login`).
 

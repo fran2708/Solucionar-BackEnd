@@ -259,7 +259,7 @@ def deactivate_service(service_id: int, session: SessionDep, current: CurrentUse
     svc = session.get(Service, service_id)
     if not svc or not svc.active:
         raise HTTPException(status_code=404, detail="Servicio no encontrado")
-    if not user_has_action(current, "servicios:editar_cualquiera") and svc.provider_id != current.id:
+    if not user_has_action(current, "servicios:eliminar_cualquiera") and svc.provider_id != current.id:
         raise HTTPException(status_code=403, detail="No autorizado")
     svc.active = False
     session.add(svc)
@@ -275,7 +275,7 @@ def upsert_images(service_id: int, images: List[ServiceImage], session: SessionD
     svc = session.get(Service, service_id)
     if not svc or not svc.active:
         raise HTTPException(status_code=404, detail="Servicio no encontrado")
-    if not user_has_action(current, "servicios:editar_cualquiera") and svc.provider_id != current.id:
+    if not user_has_action(current, "servicios:imagenes_cualquiera") and svc.provider_id != current.id:
         raise HTTPException(status_code=403, detail="No autorizado")
     # remove old
     old = session.exec(select(ServiceImage).where(ServiceImage.service_id == service_id)).all()
@@ -302,7 +302,7 @@ def upsert_schedule(service_id: int, items: List[ServiceSchedule], session: Sess
     svc = session.get(Service, service_id)
     if not svc or not svc.active:
         raise HTTPException(status_code=404, detail="Servicio no encontrado")
-    if not user_has_action(current, "servicios:editar_cualquiera") and svc.provider_id != current.id:
+    if not user_has_action(current, "servicios:horarios_cualquiera") and svc.provider_id != current.id:
         raise HTTPException(status_code=403, detail="No autorizado")
     # validate
     for i in items:
