@@ -1,6 +1,6 @@
 # ------------------------------------------------------------
 # Administración del modelo de seguridad: GRUPO, ACCION y su
-# asignación a USUARIO. Solo ADMIN (acción usuarios:administrar_permisos).
+# asignación a USUARIO. Cada operación exige su propia acción (grupos:*, usuarios:bloquear).
 # ------------------------------------------------------------
 from __future__ import annotations
 from typing import Annotated, List
@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, SQLModel, select
 
 from database import get_session
-from core.permissions import require_action
+from core.permissions import require_action, user_has_action
+from routers.auth import get_current_user
 from core.audit import log_event
 from schema.users import User
 from schema.groups import Group, Action, GroupPublic, GroupCreate, GroupUpdate, ActionPublic, ActionCreate, UserGroup
@@ -19,16 +20,25 @@ router = APIRouter(prefix="/groups", tags=["groups"])
 SYSTEM_GROUPS = {"USER", "PROVIDER", "ADMIN"}
 
 SessionDep = Annotated[Session, Depends(get_session)]
-AdminUser = Annotated[User, Depends(require_action("usuarios:administrar_permisos"))]
+ManageGroups = Annotated[User, Depends(require_action("grupos:administrar"))]
+AssignUsers = Annotated[User, Depends(require_action("grupos:asignar_usuarios"))]
+BlockUsers = Annotated[User, Depends(require_action("usuarios:bloquear"))]
+
+
+def _can_list_groups(current: Annotated[User, Depends(get_current_user)]) -> User:
+    """Listing groups is needed to administer them and to assign users to them."""
+    if not (user_has_action(current, "grupos:administrar") or user_has_action(current, "grupos:asignar_usuarios")):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado para esta acción")
+    return current
 
 
 @router.get("/", response_model=List[GroupPublic])
-def list_groups(session: SessionDep, current: AdminUser):
+def list_groups(session: SessionDep, current: Annotated[User, Depends(_can_list_groups)]):
     return session.exec(select(Group)).all()
 
 
 @router.post("/", response_model=GroupPublic, status_code=status.HTTP_201_CREATED)
-def create_group(payload: GroupCreate, session: SessionDep, current: AdminUser):
+def create_group(payload: GroupCreate, session: SessionDep, current: ManageGroups):
     existing = session.exec(select(Group).where(Group.name == payload.name)).first()
     if existing:
         raise HTTPException(status_code=400, detail="Ya existe un grupo con ese nombre")
@@ -41,7 +51,7 @@ def create_group(payload: GroupCreate, session: SessionDep, current: AdminUser):
 
 
 @router.put("/{group_id}", response_model=GroupPublic)
-def update_group(group_id: int, payload: GroupUpdate, session: SessionDep, current: AdminUser):
+def update_group(group_id: int, payload: GroupUpdate, session: SessionDep, current: ManageGroups):
     group = session.get(Group, group_id)
     if not group:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grupo no encontrado")
@@ -65,7 +75,7 @@ def update_group(group_id: int, payload: GroupUpdate, session: SessionDep, curre
 
 
 @router.delete("/{group_id}")
-def delete_group(group_id: int, session: SessionDep, current: AdminUser):
+def delete_group(group_id: int, session: SessionDep, current: ManageGroups):
     group = session.get(Group, group_id)
     if not group:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grupo no encontrado")
@@ -81,12 +91,12 @@ def delete_group(group_id: int, session: SessionDep, current: AdminUser):
 
 
 @router.get("/actions", response_model=List[ActionPublic])
-def list_actions(session: SessionDep, current: AdminUser):
+def list_actions(session: SessionDep, current: ManageGroups):
     return session.exec(select(Action)).all()
 
 
 @router.post("/actions", response_model=ActionPublic, status_code=status.HTTP_201_CREATED)
-def create_action(payload: ActionCreate, session: SessionDep, current: AdminUser):
+def create_action(payload: ActionCreate, session: SessionDep, current: ManageGroups):
     action = Action(name=payload.name, description=payload.description, modulo=payload.modulo)
     session.add(action)
     session.commit()
@@ -95,7 +105,7 @@ def create_action(payload: ActionCreate, session: SessionDep, current: AdminUser
 
 
 @router.post("/{group_id}/acciones/{action_id}", response_model=GroupPublic)
-def asignar_accion(group_id: int, action_id: int, session: SessionDep, current: AdminUser):
+def asignar_accion(group_id: int, action_id: int, session: SessionDep, current: ManageGroups):
     """GRUPO.asignar(accion)"""
     group = session.get(Group, group_id)
     action = session.get(Action, action_id)
@@ -111,7 +121,7 @@ def asignar_accion(group_id: int, action_id: int, session: SessionDep, current: 
 
 
 @router.delete("/{group_id}/acciones/{action_id}", response_model=GroupPublic)
-def revocar_accion(group_id: int, action_id: int, session: SessionDep, current: AdminUser):
+def revocar_accion(group_id: int, action_id: int, session: SessionDep, current: ManageGroups):
     """GRUPO.revocar(accion)"""
     group = session.get(Group, group_id)
     action = session.get(Action, action_id)
@@ -127,7 +137,7 @@ def revocar_accion(group_id: int, action_id: int, session: SessionDep, current: 
 
 
 @router.post("/users/{user_id}/grupos/{group_id}")
-def agregar_a_grupo(user_id: int, group_id: int, session: SessionDep, current: AdminUser):
+def agregar_a_grupo(user_id: int, group_id: int, session: SessionDep, current: AssignUsers):
     """USUARIO.agregarAGrupo(grupo)"""
     user = session.get(User, user_id)
     group = session.get(Group, group_id)
@@ -142,7 +152,7 @@ def agregar_a_grupo(user_id: int, group_id: int, session: SessionDep, current: A
 
 
 @router.delete("/users/{user_id}/grupos/{group_id}")
-def quitar_de_grupo(user_id: int, group_id: int, session: SessionDep, current: AdminUser):
+def quitar_de_grupo(user_id: int, group_id: int, session: SessionDep, current: AssignUsers):
     """USUARIO.quitarDeGrupo(grupo)"""
     user = session.get(User, user_id)
     group = session.get(Group, group_id)
@@ -161,7 +171,7 @@ class BloquearRequest(SQLModel):
 
 
 @router.post("/users/{user_id}/bloquear")
-def bloquear_usuario(user_id: int, payload: BloquearRequest, session: SessionDep, current: AdminUser):
+def bloquear_usuario(user_id: int, payload: BloquearRequest, session: SessionDep, current: BlockUsers):
     """USUARIO.bloquear(motivo)"""
     user = session.get(User, user_id)
     if not user:
@@ -175,7 +185,7 @@ def bloquear_usuario(user_id: int, payload: BloquearRequest, session: SessionDep
 
 
 @router.post("/users/{user_id}/desbloquear")
-def desbloquear_usuario(user_id: int, session: SessionDep, current: AdminUser):
+def desbloquear_usuario(user_id: int, session: SessionDep, current: BlockUsers):
     """USUARIO.desbloquear()"""
     user = session.get(User, user_id)
     if not user:

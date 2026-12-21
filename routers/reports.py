@@ -1,6 +1,6 @@
 # ------------------------------------------------------------
 # Reportes e indicadores para el administrador.
-# Solo ADMIN (acción usuarios:administrar_permisos).
+# Requiere la acción reportes:ver.
 # ------------------------------------------------------------
 from __future__ import annotations
 from typing import Annotated, List
@@ -18,7 +18,7 @@ from schema.users import User
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
-AdminUser = Annotated[User, Depends(require_action("usuarios:administrar_permisos"))]
+CanView = Annotated[User, Depends(require_action("reportes:ver"))]
 
 
 class CountItem(SQLModel):
@@ -43,7 +43,7 @@ class ReportSummary(SQLModel):
 
 
 @router.get("/summary", response_model=ReportSummary)
-def summary(session: SessionDep, current: AdminUser):
+def summary(session: SessionDep, current: CanView):
     # Todo con agregaciones en SQL: una consulta por indicador, no por fila.
     total_users = session.exec(select(func.count()).select_from(User)).one()
     total_services = session.exec(select(func.count()).select_from(Service)).one()

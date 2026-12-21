@@ -73,7 +73,7 @@ def reply_to_review(review_id: int, payload: ReservationReviewReply, session: Se
     if (
         not service
         or service.provider_id != current_user.id
-        or not user_has_action(current_user, "reservations:gestionar_como_proveedor")
+        or not user_has_action(current_user, "resenas:responder")
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo el proveedor del servicio puede responder la reseña")
     if review.reply:

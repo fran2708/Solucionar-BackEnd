@@ -13,11 +13,13 @@ FINAL_STATUSES = {
     ReservationStatus.COMPLETED,
 }
 
-PROVIDER_STATUSES = {
-    ReservationStatus.CONFIRMED,
-    ReservationStatus.CANCELLED_BY_PROVIDER,
-    ReservationStatus.COMPLETED,
+# Each provider-side status needs its own action.
+PROVIDER_ACTIONS = {
+    ReservationStatus.CONFIRMED: "reservas:aceptar",
+    ReservationStatus.CANCELLED_BY_PROVIDER: "reservas:rechazar",
+    ReservationStatus.COMPLETED: "reservas:finalizar",
 }
+PROVIDER_STATUSES = set(PROVIDER_ACTIONS)
 
 
 def check_status_change(
@@ -25,7 +27,7 @@ def check_status_change(
     new: ReservationStatus,
     *,
     is_reservation_client: bool,
-    has_provider_action: bool,
+    allowed_provider_statuses: set[ReservationStatus],
     owns_service: bool,
 ) -> None:
     """Lanza HTTPException si el cambio no está permitido; si no, no hace nada."""
@@ -36,7 +38,7 @@ def check_status_change(
         if not is_reservation_client:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el cliente puede cancelar esta reserva.")
     elif new in PROVIDER_STATUSES:
-        if not has_provider_action:
+        if new not in allowed_provider_statuses:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el proveedor puede realizar esta acción.")
         if not owns_service:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "No tienes permisos sobre esta reserva.")
