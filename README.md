@@ -213,9 +213,9 @@ Si la base de datos no responde, `/auth/login` devuelve `503`.
 | `POST` | `/reservations` | Deshabilitado: responde 400. Las reservas se crean al completar el pago (ver Pagos) | Sí |
 | `GET` | `/reservations/my-reservations` | Reservas del usuario autenticado | Sí |
 | `GET` | `/reservations/provider-reservations` | Reservas recibidas por el proveedor | `reservas:ver_como_proveedor` |
-| `PATCH` | `/reservations/{id}/status` | El cliente cancela (`cancelled_by_client`); el proveedor acepta (`confirmed`, solo desde `pending`), rechaza o cancela (`cancelled_by_provider`, con `reason` opcional, y devuelve el pago) o completa (`completed`, solo desde `confirmed`) | `reservas:aceptar` / `reservas:rechazar` / `reservas:finalizar` |
+| `PATCH` | `/reservations/{id}/status` | El cliente cancela (`cancelled_by_client`, y se devuelve el pago si estaba en `pending`); el proveedor acepta (`confirmed`, solo desde `pending`), rechaza o cancela (`cancelled_by_provider`, con `reason` opcional, y devuelve el pago) o completa (`completed`, solo desde `confirmed`) | `reservas:aceptar` / `reservas:rechazar` / `reservas:finalizar` |
 
-Una reserva nace en `pending` cuando se completa su pago. El proveedor la acepta (`confirmed`) o la rechaza; una reserva aceptada se puede completar o cancelar. Al rechazar o cancelar el proveedor, el pago pasa a `refunded` (simulado) y el motivo opcional queda en `rejection_reason`, visible para el cliente. Si cancela el cliente no se devuelve el pago (por ahora). `completed` y las canceladas son finales (no admiten más cambios).
+Una reserva nace en `pending` cuando se completa su pago. El proveedor la acepta (`confirmed`) o la rechaza; una reserva aceptada se puede completar o cancelar. Al rechazar o cancelar el proveedor, el pago pasa a `refunded` (simulado) y el motivo opcional queda en `rejection_reason`, visible para el cliente. Si cancela el cliente mientras la reserva sigue en `pending`, el pago también pasa a `refunded` y se le avisa; si ya estaba aceptada (`confirmed`), no se devuelve. `completed` y las canceladas son finales (no admiten más cambios).
 
 ### Reseñas (`/reviews`)
 
